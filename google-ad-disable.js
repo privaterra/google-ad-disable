@@ -65,7 +65,11 @@
   if (window.top !== window) return;
   if (window.__gAdDisable) { window.__gAdDisable.open(); return; }
   if (!allowed(location)) {
-    alert('google-ad-disable: open https://myadcenter.google.com (signed in to your Google Account) and run this script there.');
+    // The extension and the userscript are loaded on all of Gmail (its settings are part of the inbox
+    // page), so most Gmail pages are not ones to work on: stay silent there. Only someone pasting the
+    // script into the console on the wrong page is told where to go.
+    const managed = (typeof chrome !== 'undefined' && !!(chrome.runtime && chrome.runtime.id)) || typeof GM_getValue === 'function';
+    if (!managed) alert('google-ad-disable: open https://myadcenter.google.com (signed in to your Google Account) and run this script there.');
     return;
   }
 
@@ -364,8 +368,11 @@
       .filter((r) => r && typeof r === 'object' && ['changed', 'already', 'dry', 'manual', 'info'].includes(r.status))
       .map((r) => ({ ...r, url: safeUrl(r.url) }));
     st.log = (Array.isArray(st.log) ? st.log : []).filter((x) => typeof x === 'string').slice(-20000);
+    // What a step left for itself across Gmail's reload: only the key this script writes.
+    const carried = st.carry && typeof st.carry === 'object' && !Array.isArray(st.carry) && Object.prototype.hasOwnProperty.call(st.carry, 'gmail_smart') ? st.carry.gmail_smart : null;
+    st.carry = carried && typeof carried === 'object' && typeof carried.detail === 'string' ? { gmail_smart: { detail: carried.detail.slice(0, 300) } } : {};
     st.records = (Array.isArray(st.records) ? st.records : []).filter((r) => r && typeof r === 'object').slice(0, 5000);
-    for (const key of ['alias', 'renav', 'alt', 'altSeen', 'altWhy', 'renavAt', 'reloads', 'adv', 'carry']) {
+    for (const key of ['alias', 'renav', 'alt', 'altSeen', 'altWhy', 'renavAt', 'reloads', 'adv']) {
       if (st[key] != null && (typeof st[key] !== 'object' || Array.isArray(st[key]))) st[key] = {};
     }
     return st;
@@ -558,6 +565,8 @@
 
   // Clicks a row and reports whether a new dialog or page opened.
   async function openRow(el) {
+    const label = say(el);
+    if (DESTRUCTIVE.test(label)) throw new Error(`refused to click “${label}”: it deletes or removes something`);
     const before = dialogs().length + '|' + location.href;
     const url = location.href;
     const added = [];
@@ -869,7 +878,8 @@
     const KIND = '[role]:not([role="main"]):not([role="dialog"]):not([role="none"]):not([role="presentation"]),a,button,h1,h2,h3,h4,label';
     const texts = [];
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    for (let n = walker.nextNode(); n && texts.length < 60; n = walker.nextNode()) {
+    const textAllowed = location.hostname !== 'mail.google.com';
+    for (let n = textAllowed ? walker.nextNode() : null; n && texts.length < 60; n = walker.nextNode()) {
       const el = n.parentElement;
       const text = clip(n.nodeValue, 70);
       if (text.length < 3 || !el || /^(SCRIPT|STYLE|NOSCRIPT)$/.test(el.tagName) || !visible(el)) continue;
@@ -1010,6 +1020,7 @@
     if (sw || direct) act(first, `turn off “${s.title}”`);
     else {
       if (state.opts.dryRun) throw new DryRun(`turn off “${s.title}”`);
+      if (DESTRUCTIVE.test(say(first))) throw new Error(`refused to click “${say(first)}”: it deletes or removes something`);
       click(first); // opens the choice; changes nothing yet
     }
     await settle();
@@ -2303,12 +2314,33 @@
     _import: importData,
   };
 
+  // Whether this page is on the site the saved run was about to open, or one of Google's four
+  // settings sites. Gmail, YouTube, Photos and Search pages only take part when the run is going there.
+  function headedHere(st) {
+    const was = state;
+    try {
+      state = upgrade(st);
+      const unit = buildUnits(st.opts)[st.idx];
+      if (!unit || !unit.url) return HOSTS.test(location.hostname);
+      const host = new URL(unit.url).hostname;
+      // Google's four settings sites redirect to one another (and other sites redirect to them), so any of them will do.
+      return host === location.hostname || HOSTS.test(location.hostname);
+    } catch (e) {
+      return false;
+    } finally {
+      state = was;
+    }
+  }
+
   (async function boot() {
     const saved = sane(await store.get());
     // A run that navigated moments ago continues by itself. Anything older waits for "Resume it".
     // So does a run read from window.name: another site could have left it in the tab, so it is
     // shown with "Resume it" for you to decide, never started by itself.
-    const fresh = saved && saved.running && saved.navAt && Date.now() - saved.navAt < (MODE === 'console' ? 15 * 60e3 : 2 * 60e3);
+    // ... and only in a tab on the site the run was going to: a Gmail or YouTube tab opened during
+    // the run must not take it over and start clicking in it.
+    const fresh = saved && saved.running && saved.navAt && Date.now() - saved.navAt < (MODE === 'console' ? 15 * 60e3 : 2 * 60e3) &&
+      headedHere(saved);
     if (fresh && !fromWindowName) { state = saved; resume(); return; }
     // The page reloaded under a run in this very tab: carry on.
     if (MODE !== 'console' && saved && saved.running && isRunTab(saved) && Date.now() - (saved.savedAt || 0) < 10 * 60e3) {

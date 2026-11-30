@@ -27,6 +27,8 @@ jobs:
           echo "::error::Releases are published from main. Merge dev into main, then run this workflow on main."
           exit 1
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false # no token left in .git for later steps (npm scripts, tests)
       - uses: actions/setup-node@v7
         with:
           node-version: lts/*

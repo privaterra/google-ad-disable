@@ -25,6 +25,15 @@ Each release on GitHub carries the section for its version.
 - **Search personalization**: the switch is called "Personalize Search".
 - **Connected apps**: read from the 2026 page ("Review your linked apps"), stopping before the suggested apps of "Discover & link apps".
 
+### Security
+
+- A run carries on by itself only on the site it was going to (or one of the four Google Account settings sites): a Gmail, YouTube, Photos or Search tab opened during a run can no longer take it over.
+- No alert on Gmail pages the script does not work on (attachment views, pop-outs) in the extension and the userscript.
+- In Gmail, "what the page showed" holds only the controls and their state, never page text such as your signature or vacation reply.
+- The value kept across Gmail's reload is checked like the rest of a saved run.
+- Clicks that open a row, a section or a choice refuse anything labelled delete, remove, clear or erase, like clicks that change a setting.
+- CI and release workflows no longer leave the GitHub token in the checkout (`persist-credentials: false`).
+
 ### Fixed, from the second live dry run
 
 - **Partner ad settings** are no longer opened once the run has found personalized ads off: there is nothing to set there then, and the page goes through `googleads.g.doubleclick.net`, which ad blockers stop ("This site can’t be reached"), at a cost of about a minute.

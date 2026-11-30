@@ -447,3 +447,33 @@ test('the new steps in a dry run change nothing, and face groups are left alone 
   assert.deepEqual(decoys(events), []);
   await context.close();
 });
+
+test('on the other services: a tab opened during a run never takes it over, and other Gmail pages stay silent', async () => {
+  const context = await browser.newContext();
+  const events = await mockGoogle(context, { inject: true });
+  const values = await fakeUserscriptApi(context);
+  const dialogs = [];
+  context.on('page', (p) => p.on('dialog', (d) => { dialogs.push(d.message()); d.dismiss(); }));
+  // A run that just set off for My Ad Center, with a forged Gmail "carry" from somewhere else.
+  values.set('gAdDisableState', JSON.stringify({ running: true, navAt: Date.now(), idx: 0, opts: { tasks: ['adsoff'], level: 'default' },
+    carry: { gmail_smart: { detail: 'x'.repeat(5000) }, __proto__: { polluted: true }, evil: 1 } }));
+  for (const url of ['https://mail.google.com/mail/u/0/', 'https://mail.google.com/mail/u/0/s/', 'https://www.youtube.com/account_privacy']) {
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.waitForTimeout(1500);
+    assert.equal(await panel(page).count(), 0, `${url} does not pick up a run going to My Ad Center`);
+    await page.close();
+  }
+  assert.deepEqual(dialogs, [], 'no alert on Gmail pages the script does not work on');
+  assert.equal(JSON.parse(values.get('gAdDisableState')).navAt > 0, true, 'the run was not claimed by those tabs');
+  // The tab the run was going to does pick it up.
+  const page = await context.newPage();
+  await page.goto('https://myadcenter.google.com/home');
+  const r = await report(page);
+  assert.equal(r.ads_personalized.status, 'changed');
+  const kept = JSON.parse(values.get('gAdDisableState'));
+  assert.deepEqual(Object.keys(kept.carry), ['gmail_smart']);
+  assert.equal(kept.carry.gmail_smart.detail.length, 300);
+  assert.deepEqual(decoys(events), []);
+  await context.close();
+});
