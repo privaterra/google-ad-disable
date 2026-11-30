@@ -120,7 +120,9 @@ test('userscript mode, Max level: every task runs across the four Google sites, 
   // Activity, by level: auto-delete first, then off. YouTube History was off already, at 3 months.
   assert.match(r.waa_autodelete.text, /Changed: deleting activity older than 3 months \(was 18 months\)/);
   assert.match(r.search_autodelete.text, /Changed: deleting activity older than 3 months \(was off\)/);
-  assert.match(r.youtube_autodelete.text, /Already set: deleting activity older than 3 months/);
+  // YouTube History in the 2026 page style: "Not saving your YouTube history", auto-delete "Not applicable".
+  assert.equal(r.youtube_autodelete.status, 'info');
+  assert.match(r.youtube_autodelete.text, /the history is off, so nothing is saved to auto-delete/);
   assert.equal(r.waa.status, 'changed');
   assert.equal(r.search_history.status, 'changed');
   assert.equal(r.youtube_history.status, 'already');
@@ -147,6 +149,14 @@ test('userscript mode, Max level: every task runs across the four Google sites, 
   const log = (await saved(page, 'savelog')).text;
   assert.match(log, new RegExp(`^google-ad-disable ${VERSION.replace(/\./g, '\\.')} log`));
   assert.match(log, /→ confirm with “Pause”/);
+  // My Activity's side menu (a "dialog" of links) never stands in for the pop-up, and an address
+  // in the page, even cut short, never reaches the log.
+  assert.doesNotMatch(log, /@/);
+  await page.goto('https://myactivity.google.com/activitycontrols/webandapp');
+  await page.waitForFunction(() => window.__gAdDisable && document.querySelector('[aria-label^="Google Account"]'));
+  const shot = await page.evaluate(() => window.__gAdDisable._snapshot());
+  assert.match(shot, /^page \/activitycontrols\/webandapp/, 'the side menu is not taken for a pop-up');
+  assert.doesNotMatch(shot, /@|test\.user/);
   await context.close();
 });
 

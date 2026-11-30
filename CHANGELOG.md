@@ -15,6 +15,16 @@ Each release on GitHub carries the section for its version.
 - The script now also runs on those settings pages: `mail.google.com/mail/u/*`, `photos.google.com/settings`, `www.youtube.com/account_privacy` and `www.google.com/search-personalization`. It checks the address itself, and in Gmail never records text from outside the settings.
 - YouTube's toggle buttons (`aria-pressed`) are read and switched like any other switch.
 
+### Fixed, from the first live dry run
+
+- **Email addresses in the log**: an address cut short in a button's name (the account button) got past the filter. Addresses are now removed however they end, and the account button is left out of "what the page showed".
+- **My Activity's side menu** was taken for a pop-up: it is drawn as a dialog. A dialog holding nothing but links no longer counts as one, so the page itself is read (and shown in the log). A pop-up with no controls also shows the page under it.
+- **History state on the 2026 My Activity pages** is read from the line under the title ("Not saving your YouTube history"). Auto-delete on a history that is off ("Not applicable") is "Nothing to do" instead of a change.
+- **Photos face groups**: the line "Manage preferences for Face Groups" was taken for the switch. The section's own "Show more" is opened first, and the switch is then found by its exact name.
+- **About me**: the visibility choices are buttons whose name carries the state ("Only you, selected"); they are now read and picked.
+- **Search personalization**: the switch is called "Personalize Search".
+- **Connected apps**: read from the 2026 page ("Review your linked apps"), stopping before the suggested apps of "Discover & link apps".
+
 ## [0.1.0]
 
 The first version: the engine of [fb-ad-disable](https://github.com/privaterra/fb-ad-disable) 1.8.1, with tasks for Google's ad and account settings. Written from Google's help pages and recent reporting (November 2026) and tested against mock pages built from them. **Not run on a live account yet.**
