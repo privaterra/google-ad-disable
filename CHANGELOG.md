@@ -3,7 +3,9 @@
 Notable changes to this project. Versions follow [semantic versioning](https://semver.org/).
 Each release on GitHub carries the section for its version.
 
-## [Unreleased]
+## [0.2.0] - 2026-11-30
+
+The first published release. It adds the settings 0.1.0 could only list for you to change by hand, with the fixes from three dry runs on a live account and a security review. **No run that changes settings has been made on a live account yet: start with a dry run.**
 
 ### Added
 
@@ -44,7 +46,7 @@ Each release on GitHub carries the section for its version.
 
 ## [0.1.0]
 
-The first version: the engine of [fb-ad-disable](https://github.com/privaterra/fb-ad-disable) 1.8.1, with tasks for Google's ad and account settings. Written from Google's help pages and recent reporting (November 2026) and tested against mock pages built from them. **Not run on a live account yet.**
+Never published as a release. The first version: the engine of [fb-ad-disable](https://github.com/privaterra/fb-ad-disable) 1.8.1, with tasks for Google's ad and account settings. Written from Google's help pages and recent reporting (November 2026) and tested against mock pages built from them. **Not run on a live account yet.**
 
 ### Added
 
@@ -58,4 +60,5 @@ The first version: the engine of [fb-ad-disable](https://github.com/privaterra/f
 - From fb-ad-disable: the menu, dry run, the run that carries on across page loads and sites, the report with "what the page showed", the log, CSV export with formula protection, remembered entries, the backup file, and the three ways to run (extension, userscript, console).
 - Chrome extension with its own icons, the privacy policy, INSTALL.md, and STORE_LISTING.md with everything the Chrome Web Store dashboard asks for.
 
-[0.1.0]: https://github.com/privaterra/google-ad-disable/compare/main...dev
+[0.2.0]: https://github.com/privaterra/google-ad-disable/releases/tag/v0.2.0
+[0.1.0]: https://github.com/privaterra/google-ad-disable/commit/4e954e3
