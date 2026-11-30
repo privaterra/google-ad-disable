@@ -265,12 +265,13 @@
   // The removal tasks. Each opens a list, then each entry, and clicks only a button whose whole
   // name is one of `buttons`, then one of `confirm`. Anything else is left alone and reported.
   const LINKED = { id: 'unlink', title: 'Linked apps: removed', urls: [ACC + '/linkedapps', ACC + '/connections'],
-    buttons: ['remove access', 'delete link', 'stop using sign in with google', 'stop using', 'delete all connections you have with*'],
+    // "Delete all" (each app's page, 2026), then Confirm: the whole label only, never "Delete all your data…".
+    buttons: ['delete all', 'remove access', 'delete link', 'stop using sign in with google', 'stop using', 'delete all connections you have with*'], details: ['see details', 'details'],
     confirm: ['confirm', 'remove', 'delete', 'stop using', 'ok'],
-    manual: 'Google Account → Security & sign-in → Linked apps (myaccount.google.com/linkedapps): open each app → See details → “Remove access”, “Delete link” or “Stop using Sign in with Google” → Confirm.' };
+    manual: 'Google Account → Security & sign-in → Linked apps (myaccount.google.com/linkedapps): open each app → “Delete all” (or “Remove access”, “Delete link”, “Stop using Sign in with Google”) → Confirm.' };
   const DEVICES = { id: 'devices', title: 'Other devices: signed out', urls: [ACC + '/device-activity'],
     buttons: ['sign out'], confirm: ['sign out', 'confirm', 'ok'],
-    current: ['this device', 'your current session', 'current session', 'current device'],
+    current: ['this device', 'your current session', 'current session', 'current device', "you're using", 'you are using', 'currently using', 'this session', 'active now'],
     manual: 'Google Account → Security & sign-in → Your devices → Manage all devices: open each device but this one → Sign out.' };
   const PAYMENTS = { id: 'payments', title: 'Payment methods: removed', urls: ['https://pay.google.com/gp/w/home/paymentmethods'],
     buttons: ['remove'], confirm: ['remove', 'confirm', 'ok', 'yes'],
@@ -286,7 +287,7 @@
 
   const PHOTOS_URL = 'https://photos.google.com/settings';
   const FACES = { id: 'photos_faces', title: 'Google Photos: face groups', url: PHOTOS_URL, kind: 'switch', value: false,
-    row: ['face groups', 'face grouping'], reveal: { near: ['group similar faces'], open: ['show more', 'see more'] }, confirm: ['turn off'], waitConfirm: true, optional: true,
+    row: ['face groups', 'face grouping'], reveal: { near: ['group similar faces'], open: ['show more', 'see more'] }, confirm: ['turn off'], waitConfirm: true, removeConfirm: ['delete face groups'], optional: true,
     gone: 'face grouping is not offered for your account or in your country',
     manual: 'Google Photos → Settings → next to “Group similar faces”, Show more → switch off “Face Groups”, then “Turn off”. Google deletes your face groups, the face models and the names you gave them.' };
 
@@ -470,7 +471,7 @@
       const p = st.prog && typeof st.prog === 'object' && !Array.isArray(st.prog) && Object.prototype.hasOwnProperty.call(st.prog, id) ? st.prog[id] : null;
       const str = (v) => (typeof v === 'string' ? v.slice(0, 200) : '');
       if (p && typeof p === 'object') prog[id] = { removed: names(p.removed), failed: names(p.failed), current: str(p.current), done: names(p.done), scanned: names(p.scanned),
-        mine: str(p.mine), phase: ['scan', 'out'].includes(p.phase) ? p.phase : '' };
+        mine: str(p.mine), phase: ['scan', 'out'].includes(p.phase) ? p.phase : '', conflict: p.conflict === true };
     }
     st.prog = prog;
     st.recs = names(st.recs).slice(0, 40).map((x) => x.slice(0, 300));
@@ -1276,12 +1277,20 @@
     const r = await setSwitch(sw, value, s.title);
     if (r.status !== 'changed') return r;
     const words = [...(s.confirm || []), ...t('turnOff'), ...t('confirm')];
-    // Some confirmations take a moment to appear (Google Photos' "Turn off face groups?").
+    const removal = s.removeConfirm || [];
+    // Some confirmations take a moment to appear (Google Photos' "Delete all face groups?").
     if (s.waitConfirm) {
-      const shown = await waitFor(() => { const l = topLayer(); return l && visibleIn(findText(words, { root: l })).length; }, 5000, 'the confirmation', 250).catch(() => null);
+      const shown = await waitFor(() => { const l = topLayer(); return l && visibleIn(findText([...words, ...removal], { root: l, mode: 'exact' })).length; }, 5000, 'the confirmation', 250).catch(() => null);
       if (!shown) log(`  no confirmation appeared; the page showed: ${snapshot(new Map())}`);
     }
-    if (!(await confirmIf(words)) && s.confirm) {
+    // A setting whose own confirmation deletes (face groups: "Delete face groups"), in a task you
+    // ticked knowing it does: exactly that button, through the removal guard.
+    const layer = removal.length && topLayer();
+    const del = layer && visibleIn(findText(removal, { root: layer, mode: 'exact' })).map(clickable).filter(enabled).pop();
+    if (del) {
+      removeAct(del, removal, `confirm with “${say(del)}”`);
+      await settle();
+    } else if (!(await confirmIf(words)) && s.confirm) {
       // A page with its own Save button, not a dialog.
       const btn = visibleIn(findText(s.confirm)).map(clickable).filter((el) => !el.closest('[aria-disabled="true"],[disabled]')).pop();
       if (btn) { act(btn, `confirm with “${say(btn)}”`); await settle(); }
@@ -1902,11 +1911,21 @@
   // Every removal button the task allows on this page, each with its confirmation. Returns how many.
   async function removeOnPage(cfg, name) {
     let n = 0;
-    for (let i = 0; i < 6; i++) {
+    const opened = new Set();
+    for (let i = 0; i < 10; i++) {
       check();
-      const btn = visibleIn(findText(cfg.buttons, { root: mainRoot(), mode: 'exact' })).map(clickable)
-        .filter((b) => enabled(b) && !dialogs().some((d) => d.contains(b)))[0];
-      if (!btn) break;
+      const root = topLayer() || mainRoot();
+      const btn = visibleIn(findText(cfg.buttons, { root, mode: 'exact' })).map(clickable)
+        .filter((b) => enabled(b) && (root !== mainRoot() || !dialogs().some((d) => d.contains(b))))[0];
+      if (!btn) {
+        // Linked apps keep their removal behind "See details" (one per kind of link).
+        const more = cfg.details && visibleIn(findText(cfg.details, { root, mode: 'exact' })).map(clickable).find((b) => enabled(b) && !opened.has(say(b) + b.textContent));
+        if (!more) break;
+        opened.add(say(more) + more.textContent);
+        log(`  → open “${say(more)}”: ${name}`);
+        await openRow(more);
+        continue;
+      }
       removeAct(btn, cfg.buttons, `${say(btn)}: ${name}`);
       await settle();
       await confirmRemoval(cfg.confirm);
@@ -1966,6 +1985,8 @@
       // An app's own page.
       const name = prog.current || firstText(document.querySelector('h1') || mainRoot());
       const n = await removeOnPage(cfg, name);
+      // The first app the script cannot remove: what its page shows goes into the log.
+      if (!n && !prog.failed.length) log(`  no removal button for ${name}; the page showed: ${snapshot(new Map())}`);
       (n ? prog.removed : prog.failed).push(name);
       record({ task: 'linked app', name, result: n ? 'removed' : 'could not be removed: no removal button found', action: n ? `${n} link${n > 1 ? 's' : ''} removed` : 'none' });
       prog.current = '';
@@ -2008,8 +2029,14 @@
       check();
       if (onList()) {
         const all = entries();
-        const marked = all.find((a) => isCurrent(holder(a)) || isCurrent(a));
-        if (marked) prog.mine = keyOf(marked);
+        // Exactly one session may be this device; two marked (two "active now") is no answer.
+        const marked = all.filter((a) => isCurrent(holder(a)) || isCurrent(a));
+        if (marked.length > 1 || prog.conflict) {
+          const e = new Error(`${marked.length > 1 ? marked.length : 'several'} sessions look like this device: nothing was signed out`);
+          e.seen = snapshot(new Map());
+          throw e;
+        }
+        if (marked.length === 1) prog.mine = keyOf(marked[0]);
         // The list does not say which one is this device: each session's own page is opened, reading
         // only, until one says so. Nothing is signed out before it is found.
         if (!prog.mine) {
@@ -2040,8 +2067,10 @@
       const key = prog.current || location.pathname.replace(/\/+$/, '');
       const name = clip(firstText(document.querySelector('h1') || mainRoot()), 80);
       if (prog.phase === 'scan') {
+        // The first session page opened: what it shows goes into the log, to learn Google's wording.
+        if (!prog.scanned.length) log(`  the first session's page showed: ${snapshot(new Map())}`);
         prog.scanned.push(key);
-        if (pageIsCurrent()) prog.mine = key;
+        if (pageIsCurrent()) { if (prog.mine && prog.mine !== key) prog.conflict = true; else prog.mine = key; }
       } else if (key === prog.mine || pageIsCurrent()) {
         prog.done.push(key); prog.failed.push(name);
         record({ task: 'device', name, result: 'this device: kept', action: 'none' });
@@ -2079,8 +2108,8 @@
     if (!buttons().length) {
       if (findText(NONE, { mode: 'includes' }).some(visible)) return { status: 'already', detail: 'no payment methods saved' };
       // Google Pay draws the list inside a frame from another address, which no extension page script can reach.
-      const framed = [...document.querySelectorAll('iframe')].some(visible);
-      throw new Error(framed ? 'Google Pay shows your payment methods inside a frame this script cannot work in: remove them by hand'
+      const frames = [...document.querySelectorAll('iframe')].filter(visible).map((f) => { try { const u = new URL(f.src); return u.hostname + u.pathname; } catch (e) { return ''; } }).filter(Boolean);
+      throw new Error(frames.length ? `Google Pay shows your payment methods inside a frame (${frames.slice(0, 3).join(', ')}) this script cannot work in: remove them by hand`
         : 'found no payment methods with a “Remove” button');
     }
     if (state.opts.dryRun) {

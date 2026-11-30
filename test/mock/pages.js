@@ -309,8 +309,9 @@ const pages = {
     const faces = () => m.dialog('Group similar faces',
       row('photos_faces', 'Face Groups', true, (next, done) => {
         if (next) { m.rec('decoy', { what: 'face groups on' }); done(); return; }
-        // The confirmation is an alertdialog; without "Turn off" there, the switch flips back.
-        const d = m.confirm('Turn off face groups?', 'Turn off', () => { done(); m.store.set('photos_faces', false); m.rec('set', { id: 'photos_faces', value: false }); });
+        // As on a live account: an alertdialog "Delete all face groups?" with "Delete face groups";
+        // without it, the switch flips back.
+        const d = m.confirm('Delete all face groups?', 'Delete face groups', () => { done(); m.store.set('photos_faces', false); m.rec('set', { id: 'photos_faces', value: false }); });
         d.setAttribute('role', 'alertdialog');
       }),
       row('photos_pets', 'Show pets with people', true, (next, done) => { m.rec('decoy', { what: 'pets switch' }); done(); }),
@@ -477,12 +478,15 @@ const pages = {
     const [id, name, button] = m.linkedApps.find(([x]) => x === location.pathname.split('/').pop());
     const draw = () => {
       const gone = m.store.get('unlinked', []).includes(id);
+      const remove = () => m.button(button, () => {
+        const d = m.dialog(`${button}?`, m.button('Cancel', () => d.remove()), m.button('Confirm', () => {
+          m.closeAll(); m.store.set('unlinked', [...m.store.get('unlinked', []), id]); m.rec('removed', { id: 'linked', value: name }); draw();
+        }));
+      });
+      // Strava keeps its removal behind "See details", in a dialog, as on a live account.
+      const details = () => m.button('See details', () => m.dialog(`${name} details`, m.el('p', null, m.span('Has access to your Google Account')), remove()));
       m.main().replaceChildren(m.el('h1', null, m.span(name)),
-        gone ? m.el('p', null, m.span('No access')) : m.button(button, () => {
-          const d = m.dialog(`${button}?`, m.button('Cancel', () => d.remove()), m.button('Confirm', () => {
-            d.remove(); m.store.set('unlinked', [...m.store.get('unlinked', []), id]); m.rec('removed', { id: 'linked', value: name }); draw();
-          }));
-        }),
+        gone ? m.el('p', null, m.span('No access')) : id === 'a2' ? details() : remove(),
         m.button('Delete all your data in this app', () => m.rec('decoy', { what: `delete data in ${name}` })));
     };
     draw();
