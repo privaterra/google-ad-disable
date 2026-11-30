@@ -20,7 +20,7 @@ The script only clicks controls on Google's own settings pages, the same ones yo
 
 It is the sister project of [fb-ad-disable](https://github.com/privaterra/fb-ad-disable), which does the same for Facebook, and shares its engine. See [How Google differs from Facebook](#how-google-differs-from-facebook).
 
-> **Status: 0.3.0.** Everything below is tested against mock pages built from Google's help pages (November 2026), and dry runs and a live run on one account corrected the labels that differed. The Gmail security steps, the removal tasks (linked apps, devices, payment methods) and the security review have had dry runs only, and other accounts will show pages this one did not. Start with a **dry run**, and send the log of your first run (see [Reporting a problem](#troubleshooting)): that is how fb-ad-disable got from its first version to one that works on live pages.
+> **Status: 0.3.1.** Everything below is tested against mock pages built from Google's help pages (November 2026), and dry runs and live runs on one account corrected the labels that differed. Secure Gmail's settings and the security review have worked on a live account. The fixes in 0.3.1 for face groups and the removal tasks (linked apps, devices) have not been tried live yet; removing payment methods has to be done by hand. Other accounts will show pages this one did not. Start with a **dry run**, and send the log of your first run (see [Reporting a problem](#troubleshooting)): that is how fb-ad-disable got from its first version to one that works on live pages.
 
 ## Before you start
 
