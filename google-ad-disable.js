@@ -16,7 +16,6 @@
 // @match        https://www.youtube.com/account_privacy*
 // @match        https://www.google.com/search-personalization*
 // @match        https://pay.google.com/gp/w/home/paymentmethods*
-// @match        https://payments.google.com/payments/u/*/payment_methods*
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_deleteValue
@@ -61,7 +60,6 @@
     'www.youtube.com': /^\/account_privacy\/?$/,
     'www.google.com': /^\/search-personalization\/?$/,
     'pay.google.com': /^\/gp\/w\/home\/paymentmethods\/?$/,
-    'payments.google.com': /^\/payments\/u\/\d+\/payment_methods\/?$/,
   };
   const allowed = (loc) => HOSTS.test(loc.hostname) ||
     (Object.prototype.hasOwnProperty.call(ELSEWHERE, loc.hostname) && ELSEWHERE[loc.hostname].test(loc.pathname));
@@ -273,10 +271,12 @@
     manual: 'Google Account → Security & sign-in → Linked apps (myaccount.google.com/linkedapps): open each app → “Delete all” (or “Remove access”, “Delete link”, “Stop using Sign in with Google”) → Confirm.' };
   const DEVICES = { id: 'devices', title: 'Other devices: signed out', urls: [ACC + '/device-activity'],
     buttons: ['sign out'], confirm: ['sign out', 'confirm', 'ok'],
-    current: ['this device', 'your current session', 'current session', 'current device', "you're using", 'you are using', 'currently using', 'this session', 'active now'],
+    // Labels only: "This session was used only briefly…" is about another session (live run, 0.3.1).
+    current: ['this device', 'your current session', 'current session', 'current device'],
     manual: 'Google Account → Security & sign-in → Your devices → Manage all devices: open each device but this one → Sign out.' };
-  // Google Pay draws the list in a frame from payments.google.com: that address is the second try.
-  const PAYMENTS = { id: 'payments', title: 'Payment methods: removed', urls: ['https://pay.google.com/gp/w/home/paymentmethods', 'https://payments.google.com/payments/u/0/payment_methods'],
+  // Google Pay may draw the list in a frame from payments.google.com, whose own address only shows an
+  // error when opened by itself (live run, 0.3.1): the list in a frame is left to you.
+  const PAYMENTS = { id: 'payments', title: 'Payment methods: removed', urls: ['https://pay.google.com/gp/w/home/paymentmethods'],
     buttons: ['remove'], confirm: ['remove', 'confirm', 'ok', 'yes'],
     manual: 'Google Wallet (wallet.google.com) or Google Pay (pay.google.com) → Payment methods: each card → Remove. A card that pays for a subscription has to be replaced there first.' };
 
@@ -474,7 +474,7 @@
       const p = st.prog && typeof st.prog === 'object' && !Array.isArray(st.prog) && Object.prototype.hasOwnProperty.call(st.prog, id) ? st.prog[id] : null;
       const str = (v) => (typeof v === 'string' ? v.slice(0, 200) : '');
       if (p && typeof p === 'object') prog[id] = { removed: names(p.removed), failed: names(p.failed), current: str(p.current), done: names(p.done), scanned: names(p.scanned),
-        mine: str(p.mine), mineName: str(p.mineName), mineWhy: str(p.mineWhy), phase: ['scan', 'out'].includes(p.phase) ? p.phase : '', conflict: p.conflict === true };
+        mine: str(p.mine), mineName: str(p.mineName), mineWhy: str(p.mineWhy), phase: ['scan', 'out'].includes(p.phase) ? p.phase : '', conflict: p.conflict === true, scanDone: p.scanDone === true };
     }
     st.prog = prog;
     st.recs = names(st.recs).slice(0, 40).map((x) => x.slice(0, 300));
@@ -1023,7 +1023,7 @@
         clip(el.getAttribute('aria-label') || (/^(radio|menuitemradio|option)$/.test(el.getAttribute('role') || '') && el.textContent) || switchLabel(el), 40)}”`);
     // A pop-up with no controls of its own (a side menu) says little: the page under it is added.
     const under = layer && !controls.length ? ' || under it: ' + snapshot(front, true) : '';
-    return (`${layer ? 'pop-up on' : 'page'} ${location.pathname}${location.search} | text: ${texts.join(' · ')} | controls: ${[...controls, ...named].join(', ') || 'none'}` + under)
+    return (`${layer ? 'pop-up on' : 'page'} ${location.pathname} | text: ${texts.join(' · ')} | controls: ${[...controls, ...named].join(', ') || 'none'}` + under)
       .replace(/[\w.+-]+@[\w.-]*/g, '[email]').replace(/\+?\d[\d\s().-]{6,}\d/g, '[number]').slice(0, under ? 5000 : 2500);
   }
 
@@ -2008,11 +2008,15 @@
     const cfg = DEVICES, prog = progOf(cfg.id);
     const listUrl = units[state.idx].url;
     const listPath = new URL(listUrl).pathname.replace(/\/+$/, '');
-    const isCurrent = (el) => hit(norm(el.textContent), cfg.current, 'includes');
+    // A marker counts only as a short label of its own ("This device"), never inside a sentence.
+    const labels = (root) => findText(cfg.current, { root, mode: 'includes' }).filter((el) => visible(el) && norm(el.textContent).length <= 40);
+    const isCurrent = (el) => labels(el).length > 0;
     // The words that made a session this device, quoted in the report so you can check them.
-    const whyCurrent = (el) => { const t2 = norm(el.textContent); const m = cfg.current.find((w) => t2.includes(w)); return m ? clip(m, 60) : ''; };
+    const whyCurrent = (el) => clip(labels(el).map((x) => x.textContent)[0] || '', 60);
     const kept = () => (prog.mine ? `; kept as this device: ${prog.mineName || 'one session'}${prog.mineWhy ? ` (“${prog.mineWhy}”)` : ''}` : '');
-    const pageIsCurrent = () => findText(cfg.current, { root: mainRoot(), mode: 'includes' }).some(visible);
+    const pageIsCurrent = () => labels(mainRoot()).length > 0;
+    // A session page's name is its first heading with text ("Mac OS"); an empty <h1> comes first on some.
+    const pageName = () => clip([...mainRoot().querySelectorAll('h1,h2,[role="heading"]')].filter(visible).map(firstText).find((t2) => t2 && t2.length > 1) || firstText(mainRoot()), 80);
     // A session is known by its page's address: many share a name ("Mac OS", "macOS").
     const keyOf = (a) => { try { return new URL(a.href).pathname.replace(/\/+$/, ''); } catch (e) { return ''; } };
     const entries = () => {
@@ -2035,7 +2039,7 @@
       check();
       if (onList()) {
         const all = entries();
-        // Exactly one session may be this device; two marked (two "active now") is no answer.
+        // Exactly one session may be this device; two marked is no answer.
         const marked = all.filter((a) => isCurrent(holder(a)) || isCurrent(a));
         if (marked.length > 1 || prog.conflict) {
           const e = new Error(`${marked.length > 1 ? marked.length : 'several'} sessions look like this device: nothing was signed out`);
@@ -2048,19 +2052,22 @@
           prog.mineWhy = whyCurrent(holder(marked[0])) || whyCurrent(marked[0]);
           log(`  this device: ${prog.mineName} (the list says “${prog.mineWhy}”)`);
         }
-        // The list does not say which one is this device: each session's own page is opened, reading
-        // only, until one says so. Nothing is signed out before it is found.
-        if (!prog.mine) {
-          const next = all.find((a) => !prog.scanned.includes(keyOf(a)));
-          if (next) {
+        // The list does not say which one is this device: every session's own page is opened, reading
+        // only, and exactly one must say so. Nothing is signed out before that.
+        if (!prog.mine || prog.scanned.length) {
+          const next = all.find((a) => !prog.scanned.includes(keyOf(a)) && !prog.done.includes(keyOf(a)));
+          if (next && !prog.scanDone) {
             prog.current = keyOf(next); prog.phase = 'scan';
             await save();
             await follow(next, cfg.id);
             continue;
           }
-          const e = new Error(`none of the ${all.length} sessions says it is this device: nothing was signed out`);
-          e.seen = snapshot(new Map());
-          throw e;
+          if (!prog.mine) {
+            const e = new Error(`none of the ${all.length} sessions says it is this device: nothing was signed out`);
+            e.seen = snapshot(new Map());
+            throw e;
+          }
+          if (!prog.scanDone) { prog.scanDone = true; await save(); }
         }
         const others = all.filter((a) => keyOf(a) !== prog.mine && !prog.done.includes(keyOf(a)) && !/signed out/.test(norm(holder(a).textContent)));
         if (state.opts.dryRun) {
@@ -2076,17 +2083,19 @@
       }
       // A session's own page.
       const key = prog.current || location.pathname.replace(/\/+$/, '');
-      const name = clip(firstText(document.querySelector('h1') || mainRoot()), 80);
+      const name = pageName();
       if (prog.phase === 'scan') {
         // The first session page opened: what it shows goes into the log, to learn Google's wording.
         if (!prog.scanned.length) log(`  the first session's page showed: ${snapshot(new Map())}`);
         prog.scanned.push(key);
+        // One line per session, so you can tell them apart: "Mac OS · Ontario, Canada · 32 minutes ago".
+        log(`  session ${prog.scanned.length}: ${clip(spacedText(mainRoot()).split(' · ').slice(0, 3).join(' · '), 120)}${pageIsCurrent() ? ' ← this device' : ''}`);
         if (pageIsCurrent()) {
           if (prog.mine && prog.mine !== key) prog.conflict = true;
           else {
             prog.mine = key;
-            prog.mineName = clip(firstText(document.querySelector('h1,[role="heading"]') || mainRoot()), 80);
-            prog.mineWhy = clip(findText(cfg.current, { root: mainRoot(), mode: 'includes' }).filter(visible).map((el) => el.textContent)[0] || '', 120);
+            prog.mineName = name;
+            prog.mineWhy = whyCurrent(mainRoot());
             log(`  this device: ${prog.mineName} (its page says “${prog.mineWhy}”)`);
           }
         }
@@ -2128,9 +2137,8 @@
       if (findText(NONE, { mode: 'includes' }).some(visible)) return { status: 'already', detail: 'no payment methods saved' };
       // Google Pay draws the list inside a frame from another address, which no extension page script can reach.
       const frames = [...document.querySelectorAll('iframe')].filter(visible).map((f) => { try { const u = new URL(f.src); return u.hostname + u.pathname; } catch (e) { return ''; } }).filter(Boolean);
-      // In a frame: the run tries the frame's own address next (RowMissing moves on to it).
-      if (frames.length) throw new RowMissing(`Google Pay shows your payment methods inside a frame (${frames.slice(0, 3).join(', ')}) this script cannot work in: remove them by hand`);
-      throw new Error('found no payment methods with a “Remove” button');
+      throw new Error(frames.length ? 'Google Pay shows your payment methods inside a frame this script cannot work in: remove them by hand'
+        : 'found no payment methods with a “Remove” button');
     }
     if (state.opts.dryRun) {
       const names = buttons().map(nameOf);
