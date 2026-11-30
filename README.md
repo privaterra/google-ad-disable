@@ -8,15 +8,15 @@ A script for Google Chrome that works through your Google Account's own settings
 - turn off **personalized ads**, so that ads on Search, YouTube and Discover, and Google's ads on partner sites and apps, stop being based on your activity and profile;
 - **limit what Google uses for ads**: partner-site ads, "Help advertisers select ads for you", your activity, YouTube History and places, the categories Google inferred about you, the sensitive categories (alcohol, dating, gambling, pregnancy and parenting, weight loss), your name and photo in ads, and your phone number;
 - while personalized ads stay on, set every **topic and brand** in My Ad Center to "fewer ads";
-- turn off **Gemini history**;
+- turn off **Gemini history**, and, if you tick them, **Gmail's smart features** and **face groups in Google Photos**;
 - **list the apps** connected to your account, so you can remove the ones you no longer use;
-- tighten your **activity history** to a level you choose: **Default**, **Moderate** (auto-delete after 3 months) or **Max** (turned off).
+- tighten your **activity history and account privacy** to a level you choose: **Default**, **Moderate** (auto-delete after 3 months, YouTube subscriptions private, About me details visible to you only) or **Max** (histories turned off, personalized Search off).
 
 You pick what to run from a menu, press **Start**, and get a report at the end.
 
 <img src="store/screenshot-1-menu.png" alt="The google-ad-disable menu" width="640">
 
-The script only clicks controls on Google's own settings sites (`myadcenter.google.com`, `adssettings.google.com`, `myactivity.google.com`, `myaccount.google.com`), the same ones you would click by hand. It **never deletes anything**: where Google offers "Turn off" and "Turn off and delete activity", it only ever takes "Turn off". It has no server and sends nothing anywhere: see the [privacy policy](PRIVACY.md).
+The script only clicks controls on Google's own settings pages, the same ones you would click by hand: the four Google Account settings sites (`myadcenter`, `adssettings`, `myactivity` and `myaccount` on `google.com`), and on four other services only their settings pages: Gmail (`mail.google.com/mail/u/…`, where the settings are part of the inbox page), Google Photos settings (`photos.google.com/settings`), YouTube's privacy settings (`www.youtube.com/account_privacy`) and Search personalization (`www.google.com/search-personalization`). It **never deletes anything** of yours, with one exception you have to tick yourself (face groups, below): where Google offers "Turn off" and "Turn off and delete activity", it only ever takes "Turn off". It has no server and sends nothing anywhere: see the [privacy policy](PRIVACY.md).
 
 It is the sister project of [fb-ad-disable](https://github.com/privaterra/fb-ad-disable), which does the same for Facebook, and shares its engine. See [How Google differs from Facebook](#how-google-differs-from-facebook).
 
@@ -41,7 +41,7 @@ The same script, `google-ad-disable.js`, runs three ways. [INSTALL.md](INSTALL.m
 | **Userscript** | Install `google-ad-disable.user.js` from a release in Tampermonkey or Violentmonkey, open [My Ad Center](https://myadcenter.google.com/), then **Open Google Ad Disable** from the manager's menu. |
 | **DevTools console** | Paste `google-ad-disable.js` into the console on [My Ad Center](https://myadcenter.google.com/). Nothing to install, but the menu disappears at each page load and has to be started again; best for one task at a time. |
 
-A full run moves between Google's four settings sites; the extension and the userscript carry on through those page loads by themselves.
+A full run moves between Google's settings sites, and Gmail, Photos, YouTube and Search for their settings; the extension and the userscript carry on through those page loads by themselves.
 
 ## The menu
 
@@ -53,6 +53,8 @@ A full run moves between Google's four settings sites; the extension and the use
 | **Limit what Google uses for ads** | on | The ad data settings in the table below. Several only show while personalized ads are on; with them off, those steps say "Nothing to do". |
 | **Topics and brands: fewer ads** (experimental) | off | Only while personalized ads stay on: "fewer ads" for every topic and brand My Ad Center lists. A count, a second progress bar, one log line and one table row per entry, remembered so later runs only handle new ones. |
 | **Turn off Gemini history** | on | Gemini Apps → History → **Turn off** (never "Turn off and delete"). Lists the AI settings to change by hand. |
+| **Turn off Gmail smart features** | off | Gmail → Settings → General: both Google Workspace smart features off (Save), then "Turn on smart features in Gmail, Chat, and Meet" unticked → **Turn off and reload**. Google stops using your email, chats and calls to personalize Gmail and its other products, and Personal Intelligence in Gemini and Search goes off with them. Also gone: inbox tabs (Promotions, Social…), Smart Compose, smart replies, package tracking, trip and bill cards. For the first account signed in in the browser (`/mail/u/0`). |
+| **Turn off face groups in Google Photos** | off | Photos → Settings → Group similar faces → Show more → **Face Groups** off → **Turn off**. Google then **deletes** your face groups, its face models and the names you gave them (your photos stay). The only task that makes Google delete something you made, so it only runs when you tick it; at level Max it is otherwise listed for you to decide. |
 | **List apps with access to your account** | on | Reads the third-party apps and services connected to your account and lists them in the report and its CSV. Changes nothing. |
 
 ### Activity and account privacy level
@@ -65,12 +67,16 @@ A full run moves between Google's four settings sites; the extension and the use
 | Timeline (Location History) | unchanged | unchanged | **off** |
 | Contact info saved from interactions | unchanged | off | off |
 | People can find you by your phone number | unchanged | off | off |
-| Listed for you to do by hand | none | Chrome third-party cookies, About me | the Moderate ones, and personalized Search results, profile discovery, YouTube privacy, My Activity verification, Google Photos face groups |
+| YouTube: keep all my subscriptions private | unchanged | on | on |
+| YouTube: keep all my saved playlists private (where YouTube still shows it) | unchanged | on | on |
+| About me: who can see your birthday, and your gender | unchanged | Only you | Only you |
+| Personalized Recommendations in Search services | unchanged | unchanged | **off** |
+| Listed for you to do by hand | none | Chrome third-party cookies, About me's other details (work, education, places, contact info) | the Moderate ones, and profile discovery, My Activity verification, Google Photos face groups (unless its task is ticked) |
 
 Rules the script keeps:
 
 - **Never deletes.** "Turn off" pauses a history and keeps what is saved. A click on anything labelled delete, remove, clear or erase is refused by the script itself, whatever page it is on.
-- **Never loosens.** An auto-delete period that is already 3 months stays; a history that is already off stays off; nothing is ever turned on.
+- **Never loosens.** An auto-delete period that is already 3 months stays; a history that is already off stays off; nothing that shares more is ever turned on (the only switches it turns on are YouTube's "keep private" ones), and "Anyone" is never chosen.
 - **Never guesses.** A switch whose meaning it cannot read, or a page that does not show whether a setting is on, is left alone and reported.
 
 ### Options
@@ -94,6 +100,11 @@ Dry run, remember and skip processed topics and brands, keep the full log, and s
 | Apps with access to your account | `myaccount.google.com/connections` | Lists them. Never clicks "Remove access". |
 | Auto-delete (Moderate, Max) | each history's page on `myactivity.google.com` | **Auto-delete** → "Auto-delete activity older than" **3 months** → Next → Confirm. |
 | History off (Max) | same pages | **On** → **Turn off** (or **Pause**) → confirm. Never "Turn off and delete activity". |
+| Gmail smart features | `mail.google.com/mail/u/0/#settings/general` | Manage Workspace smart feature settings → both switches off → Save; then untick "Turn on smart features in Gmail, Chat, and Meet" → **Turn off and reload**. The step carries on after Gmail reloads. |
+| Face groups | `photos.google.com/settings` | Group similar faces → Show more → Face Groups off → **Turn off**. |
+| YouTube privacy (Moderate, Max) | `www.youtube.com/account_privacy` | Switches on "Keep all my subscriptions private" and, where shown, "Keep all my saved playlists private". Saved as switched. |
+| About me (Moderate, Max) | `myaccount.google.com/birthday`, `/gender` | "Choose who can see your …" → **Only you**, then Save if the page has one. |
+| Search personalization (Max) | `www.google.com/search-personalization` (or `myactivity.google.com/search-personalization` on accounts not moved yet) | Switches off "Personalized Recommendations in Search services". Nothing is deleted. |
 
 ## How Google differs from Facebook
 
@@ -109,40 +120,43 @@ The two projects share the engine (menu, run that survives page loads, dry run, 
 | Data from other companies | "Activity from other businesses" (formerly off-Meta activity) | "Personalized ads on partner sites" and "Help advertisers select ads for you", on Ad settings |
 | Privacy level sets | Who sees your posts, friends list, tags, who can find you | How long your activity history is kept (auto-delete), or whether it is kept at all |
 | History | Off-Meta activity could be cleared | Never deleted by the script: only paused, or set to auto-delete |
-| AI | Comment summaries and AI switches on settings pages | Gemini Apps history; Workspace smart features listed for you to do by hand |
-| Sites | `facebook.com`, `accountscenter.facebook.com` | `myadcenter`, `adssettings`, `myactivity` and `myaccount` on `google.com` |
+| AI | Comment summaries and AI switches on settings pages | Gemini Apps history; Gmail and Workspace smart features (optional) |
+| Sites | `facebook.com`, `accountscenter.facebook.com` | `myadcenter`, `adssettings`, `myactivity` and `myaccount` on `google.com`, plus the settings pages of Gmail, Photos, YouTube and Search |
 | Rate limiting | Real: hundreds of advertiser pages in a row | Few pages per run; only the topics-and-brands task is long |
 
 ## What this cannot do
 
 - **It does not reduce the number of ads.** It changes what they are based on.
 - **Chrome's own settings** (`chrome://settings`), such as blocking third-party cookies, cannot be opened or changed by a web page or by this script. The report lists them for you. Chrome's Privacy Sandbox ad features (Ad topics, Site-suggested ads, Ad measurement) have been deprecated and removed from Chrome, so there is nothing left to switch off there.
-- **Other Google sites** are not touched: YouTube's privacy settings, Google Photos face groups, Gmail's smart features, Search personalization and About me visibility are listed in the report for you to do by hand, with where to find them. Each would need the script to run on another site, which the extension deliberately does not ask for.
+- **Other Google services** are only touched on their settings pages: Gmail (its settings are part of the inbox page, so the extension is loaded on Gmail, where it stays idle and never reads your mail), Photos settings, YouTube's privacy page and Search personalization. Chrome shows these sites in the extension's permissions. YouTube, Search and the rest of Google are not touched otherwise.
+- **About me** has its own visibility page only for birthday and gender; work, education, places lived and contact info are listed for you to set by hand.
 - **Partner-site ads are per browser.** That setting has to be changed in every browser you use.
 - **Google Workspace (work or school) accounts** and accounts of people under 18 do not have some of these settings; those steps say "Nothing to do".
 - **Data brokers and advertisers** that already hold your data are not affected. Use your regional privacy rights (GDPR, CCPA…) with them directly.
 
 ## How well tested is it
 
-- The engine and every step are covered by automated tests that drive the real script in Chromium against mock Google pages: `npm test`. They include: a full Max run across the four sites; a dry run that changes nothing; personalized ads already off; topics and brands with a second run that skips all of them; a menu that only offers "Turn off and delete activity" (the step is left for you, nothing is clicked); a setting missing from the account; console mode across sites; the Chrome extension; hostile backup files; and CSV formula injection.
-- The mock pages are built from Google's help pages and recent reporting, as of November 2026: My Ad Center's three sections, the partner ad settings, the Search history settings that left Web & App Activity in mid-2026, Gemini's "History" (formerly "Gemini Apps Activity"), and the "Turn off" / "Turn off and delete" choice of every history setting. Nothing in them was seen on a signed-in page.
-- **The script has not been run on a live Google account yet.** The first live runs will show which labels and page structures differ, as they did for fb-ad-disable. Send the log.
+- The engine and every step are covered by automated tests that drive the real script in Chromium against mock Google pages: `npm test`. They include: a full Max run across the four sites; Gmail, Photos, YouTube, Search and About me, with Gmail's reload in the middle of the step and a dry run of them; a dry run that changes nothing; personalized ads already off; topics and brands with a second run that skips all of them; a menu that only offers "Turn off and delete activity" (the step is left for you, nothing is clicked); a setting missing from the account; console mode across sites; the Chrome extension; hostile backup files; and CSV formula injection.
+- The mock pages are built from Google's help pages and recent reporting, as of November 2026: Gmail's smart features and "Turn off and reload", Photos' Face Groups behind "Show more", YouTube's toggle buttons, "Personalized Recommendations in Search services", "Choose who can see your birthday"; My Ad Center's three sections, the partner ad settings, the Search history settings that left Web & App Activity in mid-2026, Gemini's "History" (formerly "Gemini Apps Activity"), and the "Turn off" / "Turn off and delete" choice of every history setting. Nothing in them was seen on a signed-in page.
+- **One live dry run so far** (November 2026, on an account with personalized ads already off) corrected the labels and page structures of My Activity's 2026 product pages, Photos settings, About me, Search personalization and connected apps. The mock pages now follow what it showed.
+- **No live run that changes settings yet.** The first live runs will show which labels and page structures differ, as they did for fb-ad-disable. Send the log.
 
 ## Troubleshooting
 
 - **Reporting a problem.** Use **Copy report** and paste it into an [issue](https://github.com/privaterra/google-ad-disable/issues); for more detail, **Save log** and attach the file. Both contain "what the page showed" for each failed step, with email addresses and long numbers removed. Read it before you post it: it can contain the names on your settings pages.
 - **Many steps say "Needs manual check".** Check that your Google Account is in English, try *Slow* speed, and run again. Finished steps are quick the second time because they report "Already set".
 - **"Verify it's you".** Complete it; the run carries on. If it does not, open the menu and click **Resume it**.
-- **A label changed.** Labels live in the tables at the top of `google-ad-disable.js`: `L` (shared buttons), `ADS_OFF`, `AD_LIMITS`, `AD_ACTIVITY`, `AI` and `PRIVACY`. Each `row` entry is a list of lower-case text fragments; add the new wording next to the old one.
+- **A label changed.** Labels live in the tables at the top of `google-ad-disable.js`: `L` (shared buttons), `ADS_OFF`, `AD_LIMITS`, `AD_ACTIVITY`, `AI`, `GMAIL`, `FACES`, `ABOUT` and `PRIVACY`. Each `row` entry is a list of lower-case text fragments; add the new wording next to the old one.
 - **Another language.** Add a key next to `en` in `L`, and add the translated row text to the `row` lists.
 
 ## Security
 
 - No network requests of its own, no remote code, no `eval`; the panel is built without `innerHTML`, so page text is only ever shown as text.
-- Runs only on the four Google settings sites; links in the report are only ever `https` on `google.com` or `youtube.com`.
+- Runs only on the four Google settings sites and on the settings pages of Gmail, Photos, YouTube and Search (checked by the script itself, not only by the manifest); links in the report are only ever `https` on `google.com` or `youtube.com`.
+- In Gmail, the text recorded when a step fails is only ever taken from the settings, never from the inbox.
 - A saved run and an imported backup file are checked before use: only known tasks, levels and fields are kept.
 - CSV cells are quoted, and a cell that starts with a formula sign gets an apostrophe in front.
-- Dependencies are locked and checked by `npm audit`; Dependabot and CodeQL run on the repository. See [SECURITY.md](SECURITY.md).
+- Dependencies are locked and checked by `npm audit`; Dependabot runs on the repository. See [SECURITY.md](SECURITY.md).
 
 ## Releases
 
@@ -196,7 +210,7 @@ npm run store-assets
 | `scripts/release.js`, `scripts/store-assets.js` | Release build; icons and store images. |
 | `INSTALL.md`, `PRIVACY.md`, `STORE_LISTING.md` | Installing; privacy policy; Chrome Web Store submission. |
 | `CHANGELOG.md`, `SECURITY.md` | What changed; how the project is kept secure. |
-| `.github/` | CI (tests, `npm audit`), CodeQL, Dependabot, Release. |
+| `.github/` | CI (tests, `npm audit`), Dependabot, Release. |
 
 ## Disclaimer
 

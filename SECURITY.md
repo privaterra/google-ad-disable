@@ -11,9 +11,12 @@ By design it:
 - loads no remote code and uses no `eval`;
 - builds its panel without `innerHTML`, so page text is only ever shown as text;
 - runs only on `myadcenter.google.com`, `adssettings.google.com`, `myactivity.google.com` and
-  `myaccount.google.com`, and only links to `https` addresses on `google.com` and `youtube.com`;
+  `myaccount.google.com`, and on the settings pages of Gmail, Photos, YouTube and Search (the
+  script checks the address itself), and only links to `https` addresses on `google.com` and `youtube.com`;
+- in Gmail, never records text from outside the settings, so a failure report cannot carry your mail;
 - never deletes: every click that changes something goes through one function, which refuses any
-  control labelled delete, remove, clear or erase (tested);
+  control labelled delete, remove, clear or erase (tested). The one setting whose effect is a
+  deletion by Google, face groups in Google Photos, is its own task, off unless you tick it;
 - as an extension, asks for `storage`, `activeTab` and `scripting`, and nothing else.
 
 It has no runtime dependencies. The only library is Playwright, used by the tests.
@@ -29,12 +32,28 @@ The engine comes from fb-ad-disable 1.8.1, with the fixes of its security review
 | Console mode | A run read from `window.name` (how a pasted script crosses from one Google site to another) is never started by itself: the menu shows **Resume it**. |
 | Backup files | A file to import is untrusted: only known fields and keys are kept, lengths are capped, dates in the future are pulled back, and nothing becomes an object property named after page text. Tested with a hostile file. |
 
+## Review of November 2026 (Gmail, Photos, YouTube and Search pages)
+
+Running on services people use every day, not only on settings sites, widens what a page load can set off. What the review found and what was changed:
+
+| Area | Finding | What is in place now |
+| --- | --- | --- |
+| A tab opened during a run | A Gmail, YouTube, Photos or Search tab opened while a run was moving between pages could pick the run up and start clicking in it. | A run carries on by itself only on the site it was going to, or on one of the four Google Account settings sites. Tested. |
+| Other Gmail pages | The script is loaded on all of Gmail, because its settings are part of the inbox page. On a Gmail page it does not work on (an attachment view, a pop-out) it showed an alert. | Silent on any page it does not work on, in the extension and the userscript; only the console version says where to go. Tested. |
+| Text in the log from Gmail | "What the page showed" could hold text from Gmail's settings tab, which includes your signature and vacation reply. | In Gmail only the controls and their state are recorded, never page text; outside the settings, nothing. |
+| Email addresses in the log | An address cut short in a button's name (the account button) got past the filter. | Removed however it ends; the account button is left out. Tested. |
+| Saved run | The value a step keeps across Gmail's reload was stored as it came. | Only the one key the script writes is kept, as a string of at most 300 characters. Tested. |
+| Clicks that open a row or a choice | Only clicks that change a setting were checked against "delete", "remove", "clear" and "erase". | Every click that opens a row, a section or a choice is checked too. |
+| CI and releases | `actions/checkout` left the job's GitHub token in `.git`, readable by every later step, including `npm ci`, the tests and the release build. | `persist-credentials: false` on every checkout. The release uses its token only through `GH_TOKEN` for `gh`. |
+
+Not changed, and worth doing: pin the GitHub Actions to commit SHAs instead of major tags (`actions/checkout@v7`), so a moved tag cannot change what runs with `contents: write` in the release job. Dependabot keeps SHA pins current too.
+
 ## Keeping it current
 
 - **Locked versions.** `package-lock.json` pins every library. CI installs exactly those with `npm ci`.
 - **Updates.** Dependabot checks npm and the GitHub Actions used here every week and opens a pull request for each update. CI tests it.
 - **Advisories.** `npm audit` runs on every push, every pull request, and weekly. It fails the build when a published advisory affects a library in use. The weekly run also tests against the newest release of every library, ahead of the lockfile.
-- **Code scanning.** CodeQL analyses the JavaScript on every push and weekly.
+- **Code scanning.** Not run: GitHub's code scanning (CodeQL) needs GitHub Code Security on a private repository, which this one does not have, so the CodeQL workflow was removed. To bring it back, enable code scanning (Settings → Advanced Security) and add GitHub's default CodeQL setup or a workflow.
 
 Two switches in the repository's settings complete this and cannot be set from the code:
 **Dependabot alerts** and **Dependabot security updates**, under Settings → Advanced Security.

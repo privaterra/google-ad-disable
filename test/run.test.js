@@ -14,7 +14,8 @@ const ROOT = path.join(__dirname, '..');
 const SCRIPT = fs.readFileSync(path.join(ROOT, 'google-ad-disable.js'), 'utf8');
 const LIB = fs.readFileSync(path.join(__dirname, 'mock', 'lib.js'), 'utf8');
 const { version: VERSION } = require('../package.json');
-const HOST = { myadcenter: 'mac', adssettings: 'ads', myactivity: 'mya', myaccount: 'acc' };
+const HOST = { 'myadcenter.google.com': 'mac', 'adssettings.google.com': 'ads', 'myactivity.google.com': 'mya', 'myaccount.google.com': 'acc',
+  'mail.google.com': 'mail', 'photos.google.com': 'photos', 'www.youtube.com': 'yt', 'aboutme.google.com': 'about', 'www.google.com': 'www' };
 
 // Serves the mock pages on the real hostnames. `inject` adds the script to every page, the way a
 // userscript manager would.
@@ -22,9 +23,9 @@ async function mockGoogle(context, { inject = false, adsOff = false, noSearch = 
   const events = [];
   await context.exposeFunction('__record', (json) => { events.push(JSON.parse(json)); });
   await context.route('**/*', (route) => route.abort()); // never touch the real internet
-  await context.route(/^https:\/\/(myadcenter|adssettings|myactivity|myaccount)\.google\.com\//, (route) => {
+  await context.route(/^https:\/\/(myadcenter|adssettings|myactivity|myaccount|mail|photos|aboutme|www)\.google\.com\/|^https:\/\/www\.youtube\.com\//, (route) => {
     const url = new URL(route.request().url());
-    const host = HOST[url.hostname.split('.')[0]];
+    const host = HOST[url.hostname];
     const p = url.pathname.replace(/\/+$/, '') || '/';
     const js = (body) => route.fulfill({ contentType: 'text/javascript; charset=utf-8', body });
     if (p === '/__mock.js') return js(LIB);
@@ -119,20 +120,26 @@ test('userscript mode, Max level: every task runs across the four Google sites, 
   // Activity, by level: auto-delete first, then off. YouTube History was off already, at 3 months.
   assert.match(r.waa_autodelete.text, /Changed: deleting activity older than 3 months \(was 18 months\)/);
   assert.match(r.search_autodelete.text, /Changed: deleting activity older than 3 months \(was off\)/);
-  assert.match(r.youtube_autodelete.text, /Already set: deleting activity older than 3 months/);
+  // YouTube History in the 2026 page style: "Not saving your YouTube history", auto-delete "Not applicable".
+  assert.equal(r.youtube_autodelete.status, 'info');
+  assert.match(r.youtube_autodelete.text, /the history is off, so nothing is saved to auto-delete/);
   assert.equal(r.waa.status, 'changed');
   assert.equal(r.search_history.status, 'changed');
   assert.equal(r.youtube_history.status, 'already');
   assert.equal(r.timeline.status, 'changed');
   assert.equal(r.contact_interactions.status, 'changed');
   assert.equal(r.phone_discovery.status, 'changed');
-  for (const id of ['chrome_cookies', 'about_me', 'search_personalization', 'youtube_privacy', 'photos_faces']) assert.equal(r[id].status, 'manual', id);
+  for (const id of ['chrome_cookies', 'about_other', 'photos_faces']) assert.equal(r[id].status, 'manual', id);
+  assert.equal(r.photos_faces.text.includes('Show more'), true, 'face groups only listed by hand at Max');
+  assert.equal(r.youtube_subscriptions.status, 'changed');
+  assert.equal(r.search_personalization.status, 'changed');
 
   assert.deepEqual(sets(events), {
     ad_partner_sites: false, ad_help_advertisers: false, ad_activity_sites: false, ad_activity_youtube: false,
     cat_relationship: false, cat_education: false, ad_endorsements: false, ad_phone: false, ai_gemini: 'off',
     waa_autodelete: 3, search_history_autodelete: 3, waa: 'off', search_history: 'off', timeline: 'off',
     contact_interactions: false, phone_discovery: false,
+    youtube_subscriptions: true, about_birthday: 'only', search_personalization: false,
   });
   assert.deepEqual(events.filter((e) => e.type === 'sensitive').map((e) => `${e.name}:${e.limited}`),
     ['Alcohol:true', 'Gambling:true', 'Pregnancy and parenting:true', 'Weight loss:true']);
@@ -142,6 +149,14 @@ test('userscript mode, Max level: every task runs across the four Google sites, 
   const log = (await saved(page, 'savelog')).text;
   assert.match(log, new RegExp(`^google-ad-disable ${VERSION.replace(/\./g, '\\.')} log`));
   assert.match(log, /→ confirm with “Pause”/);
+  // My Activity's side menu (a "dialog" of links) never stands in for the pop-up, and an address
+  // in the page, even cut short, never reaches the log.
+  assert.doesNotMatch(log, /@/);
+  await page.goto('https://myactivity.google.com/activitycontrols/webandapp');
+  await page.waitForFunction(() => window.__gAdDisable && document.querySelector('[aria-label^="Google Account"]'));
+  const shot = await page.evaluate(() => window.__gAdDisable._snapshot());
+  assert.match(shot, /^page \/activitycontrols\/webandapp/, 'the side menu is not taken for a pop-up');
+  assert.doesNotMatch(shot, /@|test\.user/);
   await context.close();
 });
 
@@ -175,7 +190,8 @@ test('personalized ads off: the steps that only exist while they are on say so, 
   const r = await report(page);
   assert.equal(r.ads_personalized.status, 'changed');
   assert.match(r.ads_personalized.text, /Off: ads are no longer personalized/);
-  for (const id of ['ad_activity', 'ad_categories', 'ad_sensitive', 'topics']) {
+  // Partner ad settings are not even opened once this run found personalized ads off.
+  for (const id of ['ad_partner_sites', 'ad_help_advertisers', 'ad_activity', 'ad_categories', 'ad_sensitive', 'topics']) {
     assert.equal(r[id].status, 'info', id);
     assert.match(r[id].text, /not shown while personalized ads are off, and not needed/);
   }
@@ -383,4 +399,81 @@ test('Chrome extension: content script loads, toolbar flag opens the menu, a run
     await context.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('YouTube, Photos, Gmail, Search and About me: each set on its own site, Gmail reloads, nothing deleted', async () => {
+  const context = await browser.newContext();
+  const events = await mockGoogle(context, { inject: true });
+  await fakeUserscriptApi(context);
+  const page = await openMenu(context);
+  await configureAndStart(page, { level: 'max', tasks: ['ai', 'gmail', 'faces'], options: { saveLog: true } });
+  const r = await report(page);
+  assert.equal(r.gmail_smart.status, 'changed');
+  assert.match(r.gmail_smart.text, /turned off: Smart features in Google Workspace · Smart features in other Google products · Smart features in Gmail, Chat and Meet/);
+  assert.equal(r.ai_workspace, undefined, 'not listed by hand when the Gmail task runs');
+  assert.equal(r.photos_faces.status, 'changed');
+  assert.equal(r.youtube_subscriptions.status, 'changed');
+  assert.equal(r.youtube_playlists.status, 'already');
+  assert.equal(r.about_birthday.status, 'changed');
+  assert.equal(r.about_gender.status, 'already');
+  assert.equal(r.about_other.status, 'manual');
+  assert.equal(r.search_personalization.status, 'changed');
+  const s = sets(events);
+  for (const [id, v] of Object.entries({ gmail_workspace: false, gmail_other: false, gmail_smart: false, photos_faces: false,
+    youtube_subscriptions: true, about_birthday: 'only', search_personalization: false })) assert.equal(s[id], v, id);
+  assert.equal(s.youtube_playlists, undefined, 'already private: not touched');
+  // Never "Anyone", never "Show pets with people", never smart features back on, never "Save Changes" needed.
+  assert.deepEqual(decoys(events), []);
+  const log = (await saved(page, 'savelog')).text;
+  assert.match(log, /The page reloaded after the change, as it does/);
+  assert.doesNotMatch(log, /kept reloading/);
+  await context.close();
+});
+
+test('the new steps in a dry run change nothing, and face groups are left alone unless their task is ticked', async () => {
+  const context = await browser.newContext();
+  const events = await mockGoogle(context, { inject: true });
+  await fakeUserscriptApi(context);
+  const page = await openMenu(context);
+  await configureAndStart(page, { level: 'moderate', tasks: ['gmail'], dryRun: true });
+  const r = await report(page);
+  assert.equal(r.gmail_smart.status, 'dry');
+  assert.match(r.gmail_smart.text, /would turn off: Smart features in Google Workspace · Smart features in other Google products · Smart features in Gmail, Chat and Meet/);
+  assert.equal(r.youtube_subscriptions.status, 'dry');
+  assert.equal(r.about_birthday.status, 'dry');
+  assert.equal(r.photos_faces, undefined, 'Moderate does not list face groups');
+  assert.equal(r.search_personalization, undefined, 'Moderate keeps personalized Search');
+  assert.deepEqual(events.filter((e) => e.type !== 'decoy'), [], 'nothing changed');
+  assert.deepEqual(decoys(events), []);
+  await context.close();
+});
+
+test('on the other services: a tab opened during a run never takes it over, and other Gmail pages stay silent', async () => {
+  const context = await browser.newContext();
+  const events = await mockGoogle(context, { inject: true });
+  const values = await fakeUserscriptApi(context);
+  const dialogs = [];
+  context.on('page', (p) => p.on('dialog', (d) => { dialogs.push(d.message()); d.dismiss(); }));
+  // A run that just set off for My Ad Center, with a forged Gmail "carry" from somewhere else.
+  values.set('gAdDisableState', JSON.stringify({ running: true, navAt: Date.now(), idx: 0, opts: { tasks: ['adsoff'], level: 'default' },
+    carry: { gmail_smart: { detail: 'x'.repeat(5000) }, __proto__: { polluted: true }, evil: 1 } }));
+  for (const url of ['https://mail.google.com/mail/u/0/', 'https://mail.google.com/mail/u/0/s/', 'https://www.youtube.com/account_privacy']) {
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.waitForTimeout(1500);
+    assert.equal(await panel(page).count(), 0, `${url} does not pick up a run going to My Ad Center`);
+    await page.close();
+  }
+  assert.deepEqual(dialogs, [], 'no alert on Gmail pages the script does not work on');
+  assert.equal(JSON.parse(values.get('gAdDisableState')).navAt > 0, true, 'the run was not claimed by those tabs');
+  // The tab the run was going to does pick it up.
+  const page = await context.newPage();
+  await page.goto('https://myadcenter.google.com/home');
+  const r = await report(page);
+  assert.equal(r.ads_personalized.status, 'changed');
+  const kept = JSON.parse(values.get('gAdDisableState'));
+  assert.deepEqual(Object.keys(kept.carry), ['gmail_smart']);
+  assert.equal(kept.carry.gmail_smart.detail.length, 300);
+  assert.deepEqual(decoys(events), []);
+  await context.close();
 });
