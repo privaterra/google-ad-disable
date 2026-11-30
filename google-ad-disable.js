@@ -220,6 +220,7 @@
   const WAA = [MYA + '/activitycontrols/webandapp', ACC + '/activitycontrols'];
   const SEARCH = [MYA + '/search-services/settings'];
   const YOUTUBE = [MYA + '/activitycontrols/youtube', ACC + '/activitycontrols'];
+  const YOUTUBE_CONTROLS = [MYA + '/product/youtube/controls', MYA + '/activitycontrols/youtube'];
   // myactivity.google.com/activitycontrols/location is gone (404) since Timeline moved to devices.
   const TIMELINE = [ACC + '/activitycontrols'];
   const YT_PRIVACY = 'https://www.youtube.com/account_privacy';
@@ -242,6 +243,13 @@
     { id: 'waa', title: 'Web & App Activity', urls: WAA, kind: 'history', row: ['web & app activity'], max: false },
     { id: 'search_history', title: 'Search history', urls: SEARCH, kind: 'history', row: ['search history', 'search services history'],
       optional: true, gone: SEARCH_GONE, max: false },
+    // YouTube History's two subsettings (its own controls page): what you watch, and what you search for.
+    { id: 'youtube_watch', title: 'YouTube History: videos you watch', urls: YOUTUBE_CONTROLS, kind: 'switch',
+      row: ['include the youtube videos you watch', 'include the videos you watch on youtube'], confirm: ['turn off', 'pause'], optional: true,
+      gone: 'not shown: YouTube History is off, so nothing is saved', max: false },
+    { id: 'youtube_search', title: 'YouTube History: your searches on YouTube', urls: YOUTUBE_CONTROLS, kind: 'switch',
+      row: ['include your searches on youtube', 'include your youtube searches'], confirm: ['turn off', 'pause'], optional: true,
+      gone: 'not shown: YouTube History is off, so nothing is saved', max: false },
     { id: 'youtube_history', title: 'YouTube History', urls: YOUTUBE, kind: 'history', row: ['youtube history'], max: false },
     { id: 'timeline', title: 'Timeline (Location History)', urls: TIMELINE, kind: 'history', row: ['timeline', 'location history'],
       optional: true, gone: 'Timeline is kept on your devices only, not in your account', max: false },
@@ -423,7 +431,8 @@
   const hit = (text, needles, mode) => !!text && needles.some((n) =>
     n.endsWith('*') ? text.startsWith(n.slice(0, -1)) : mode === 'exact' ? text === n : mode === 'starts' ? text.startsWith(n) : text.includes(n));
 
-  const dialogs = () => [...document.querySelectorAll('[role="dialog"]')].filter(visible);
+  // Confirmations are drawn as "alertdialog" on some pages (Google Photos): those count as dialogs too.
+  const dialogs = () => [...document.querySelectorAll('[role="dialog"],[role="alertdialog"]')].filter(visible);
   // A dialog really is in front when a point inside it belongs to it. A page can keep other,
   // hidden dialogs in the page (chat windows), so "the last one" is not reliable.
   function inFront(d) {
@@ -1014,13 +1023,21 @@
     const was = snapshot(new Map());
     const scope = scopeOf(row);
     const sw = singleSwitch(scope);
-    const direct = visibleIn(findText(t('turnOff'), { root: scope }))[0];
+    const direct = visibleIn(findText(t('turnOff'), { root: scope }))[0] || (!savingLink() && pageButton('turnOff'));
     const first = sw || clickable(direct) || stateButton(scope) || savingLink();
     if (!first) throw new Error('found how it is set, but no control to change it');
     if (sw || direct) act(first, `turn off “${s.title}”`);
     else {
       if (state.opts.dryRun) throw new DryRun(`turn off “${s.title}”`);
       if (DESTRUCTIVE.test(say(first))) throw new Error(`refused to click “${say(first)}”: it deletes or removes something`);
+      // "Saving your watch history" is a link to the history's controls page. If it loads a new page,
+      // the run picks this step up again there, as after any other page change of its own.
+      if (first.matches('a[href]')) {
+        try {
+          if (new URL(first.href).pathname !== location.pathname) { state.navFor = s.id; state.navAt = Date.now(); state.navKeep = true; await save(); }
+        } catch (e) { /* not an address */ }
+      }
+      log(`  → open “${say(first)}”`);
       click(first); // opens the choice; changes nothing yet
     }
     await settle();
@@ -1029,7 +1046,10 @@
     const clicked = new Set([first]);
     for (let i = 0; i < 4 && !off(); i++) {
       const roots = [topLayer(), ...document.querySelectorAll('[role="menu"],[role="listbox"]')].filter((x) => x && visible(x));
-      const next = roots.flatMap((r) => findText([...t('turnOff'), 'confirm'], { root: r })).map(clickable)
+      // No menu or dialog: the link opened the history's own controls page, with a "Turn off" button on it.
+      const onPage = () => visibleIn(findText(t('turnOff'), { root: document.querySelector('[role="main"]') || document.body }))
+        .filter((el) => !dialogs().some((d) => d.contains(el)));
+      const next = [...roots.flatMap((r) => findText([...t('turnOff'), 'confirm'], { root: r })), ...(roots.length ? [] : onPage())].map(clickable)
         .find((el) => visible(el) && !clicked.has(el));
       if (!next) break;
       clicked.add(next);
@@ -1052,11 +1072,20 @@
   const statusLines = (words) => visibleIn(findText(words, { root: document.querySelector('[role="main"]') || document.body, mode: 'starts' }))
     .filter((el) => norm(el.textContent).length < 80 && !dialogs().some((d) => d.contains(el)));
   const savingLink = () => clickable(statusLines(t('saving')).find((el) => !hit(norm(el.textContent), t('notSaving'), 'starts')) || null);
+  // A history's own controls page (YouTube History's, 2026): one "Turn off" or "Turn on" button on
+  // the page, set apart from the title by the subsettings. Only taken when there is exactly one.
+  const pageButton = (key) => {
+    const list = visibleIn(findText(t(key), { root: document.querySelector('[role="main"]') || document.body }))
+      .filter((el) => !dialogs().some((d) => d.contains(el))).map(clickable);
+    return list.length === 1 ? list[0] : null;
+  };
   function historyState(s, row) {
     const now = readState(scopeOf(row));
     if (now !== null) return now;
     if (statusLines(t('notSaving')).length) return false;
     if (savingLink()) return true;
+    if (pageButton('turnOff')) return true;
+    if (pageButton('turnOn')) return false;
     return null;
   }
 
@@ -1070,15 +1099,18 @@
     if (!label) throw new RowMissing(`could not find “Auto-delete” for ${s.title}`);
     const period = () => {
       for (let p = find(), i = 0; p && i < 5; p = p.parentElement, i++) {
-        const m = norm(p.textContent).match(/older than (\d+) months/);
-        if (m) return Number(m[1]);
-        if (p.textContent.length > 600) break;
+        if (p.textContent.length > 600) break; // past the setting's own part of the page
+        const m = norm(p.textContent).match(/older than (\d+) months|auto-delete \((\d+) months?\)/);
+        if (m) return Number(m[1] || m[2]);
       }
       return 0; // off, or not shown
     };
     const was = period();
     if (was && was <= months) return { status: 'already', detail: `deleting activity older than ${was} months` };
-    const notApplicable = () => { for (let p = find(), i = 0; p && i < 4; p = p.parentElement, i++) if (hit(norm(p.textContent), t('notApplicable'), 'includes')) return true; return false; };
+    const notApplicable = () => {
+      for (let p = find(), i = 0; p && i < 4 && p.textContent.length <= 600; p = p.parentElement, i++) if (hit(norm(p.textContent), t('notApplicable'), 'includes')) return true;
+      return false;
+    };
     if (!was && (notApplicable() || statusLines(t('notSaving')).length || historyState(s, historyRow) === false)) {
       return { status: 'info', detail: 'the history is off, so nothing is saved to auto-delete' };
     }
@@ -1366,8 +1398,11 @@
     if (!start) return [];
     const after = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     const end = [...document.querySelectorAll('h1,h2,h3,[role="heading"]')].find((h) => visible(h) && after(start, h) && !h.contains(start));
-    const SKIP = /^(learn|discover|see all|show|view|manage|sign-in settings|help)/;
-    return [...new Set([...document.querySelectorAll('a[href]')].filter((a) => visible(a) && after(start, a) && (!end || after(a, end)))
+    const SKIP = /^(learn|discover|see all|show|view|manage|sign-in settings|help|privacy|terms|about)\b/;
+    // An app's link stays on the Google Account; the page's footer (Privacy, Terms, About) does not count.
+    const ownPage = (a) => { try { return new URL(a.href).hostname === location.hostname; } catch (e) { return false; } };
+    return [...new Set([...document.querySelectorAll('a[href]')].filter((a) => visible(a) && after(start, a) && (!end || after(a, end)) &&
+      ownPage(a) && !a.closest('footer,[role="contentinfo"]'))
       .map((a) => firstText(a)).filter((x) => x.length > 1 && x.length < 80 && !SKIP.test(norm(x))))];
   }
 

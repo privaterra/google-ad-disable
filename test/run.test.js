@@ -19,7 +19,7 @@ const HOST = { 'myadcenter.google.com': 'mac', 'adssettings.google.com': 'ads', 
 
 // Serves the mock pages on the real hostnames. `inject` adds the script to every page, the way a
 // userscript manager would.
-async function mockGoogle(context, { inject = false, adsOff = false, noSearch = false, deleteOnly = false, deleteSwitch = false } = {}) {
+async function mockGoogle(context, { inject = false, adsOff = false, noSearch = false, deleteOnly = false, deleteSwitch = false, ytOff = false, discover = false } = {}) {
   const events = [];
   await context.exposeFunction('__record', (json) => { events.push(JSON.parse(json)); });
   await context.route('**/*', (route) => route.abort()); // never touch the real internet
@@ -34,7 +34,7 @@ async function mockGoogle(context, { inject = false, adsOff = false, noSearch = 
     return route.fulfill({
       contentType: 'text/html; charset=utf-8',
       body: `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>mock</title></head><body><div id="main"></div>
-        <script>window.__flags = ${JSON.stringify({ adsOff, noSearch, deleteOnly, deleteSwitch })}</script>
+        <script>window.__flags = ${JSON.stringify({ adsOff, noSearch, deleteOnly, deleteSwitch, ytOff, discover })}</script>
         <script src="/__mock.js"></script><script>(${page ? page.toString() : '() => {}'})()</script>
         ${inject ? '<script src="/__gad.js"></script>' : ''}</body></html>`,
     });
@@ -120,12 +120,14 @@ test('userscript mode, Max level: every task runs across the four Google sites, 
   // Activity, by level: auto-delete first, then off. YouTube History was off already, at 3 months.
   assert.match(r.waa_autodelete.text, /Changed: deleting activity older than 3 months \(was 18 months\)/);
   assert.match(r.search_autodelete.text, /Changed: deleting activity older than 3 months \(was off\)/);
-  // YouTube History in the 2026 page style: "Not saving your YouTube history", auto-delete "Not applicable".
-  assert.equal(r.youtube_autodelete.status, 'info');
-  assert.match(r.youtube_autodelete.text, /the history is off, so nothing is saved to auto-delete/);
+  // YouTube History as on a live account: "Auto-delete (3 months)" on the product page, and a
+  // controls page with a plain "Turn off" button and the two subsettings.
+  assert.match(r.youtube_autodelete.text, /Already set: deleting activity older than 3 months/);
   assert.equal(r.waa.status, 'changed');
   assert.equal(r.search_history.status, 'changed');
-  assert.equal(r.youtube_history.status, 'already');
+  assert.equal(r.youtube_watch.status, 'changed');
+  assert.equal(r.youtube_search.status, 'already');
+  assert.equal(r.youtube_history.status, 'changed');
   assert.equal(r.timeline.status, 'changed');
   assert.equal(r.contact_interactions.status, 'changed');
   assert.equal(r.phone_discovery.status, 'changed');
@@ -138,7 +140,7 @@ test('userscript mode, Max level: every task runs across the four Google sites, 
     ad_partner_sites: false, ad_help_advertisers: false, ad_activity_sites: false, ad_activity_youtube: false,
     cat_relationship: false, cat_education: false, ad_endorsements: false, ad_phone: false, ai_gemini: 'off',
     waa_autodelete: 3, search_history_autodelete: 3, waa: 'off', search_history: 'off', timeline: 'off',
-    contact_interactions: false, phone_discovery: false,
+    contact_interactions: false, phone_discovery: false, youtube_watch: false, youtube_history: 'off',
     youtube_subscriptions: true, about_birthday: 'only', search_personalization: false,
   });
   assert.deepEqual(events.filter((e) => e.type === 'sensitive').map((e) => `${e.name}:${e.limited}`),
@@ -175,7 +177,8 @@ test('dry run changes nothing and reports what it would do', async () => {
   assert.equal(r.ai_gemini.status, 'dry');
   assert.match(r.waa_autodelete.text, /would set auto-delete to 3 months \(now 18 months\)/);
   assert.equal(r.waa.status, 'dry');
-  assert.equal(r.youtube_history.status, 'already');
+  assert.equal(r.youtube_watch.status, 'dry');
+  assert.equal(r.youtube_history.status, 'dry');
   assert.deepEqual(events.filter((e) => e.type !== 'decoy'), [], 'nothing changed');
   assert.deepEqual(decoys(events), []);
   await context.close();
@@ -270,7 +273,7 @@ test('the script itself refuses any click on a control labelled delete or remove
 
 test('a setting missing on the account is "Nothing to do", with the reason', async () => {
   const context = await browser.newContext();
-  const events = await mockGoogle(context, { inject: true, noSearch: true });
+  const events = await mockGoogle(context, { inject: true, noSearch: true, ytOff: true });
   await fakeUserscriptApi(context);
   const page = await openMenu(context, 'https://myactivity.google.com/activitycontrols/webandapp');
   await configureAndStart(page, { level: 'moderate', tasks: [] });
@@ -278,6 +281,9 @@ test('a setting missing on the account is "Nothing to do", with the reason', asy
   assert.equal(r.search_autodelete.status, 'info');
   assert.match(r.search_autodelete.text, /Search history is still part of Web & App Activity on this account/);
   assert.equal(r.waa_autodelete.status, 'changed');
+  // YouTube History off ("Not saving your YouTube history"): no auto-delete to set.
+  assert.equal(r.youtube_autodelete.status, 'info');
+  assert.match(r.youtube_autodelete.text, /the history is off, so nothing is saved to auto-delete/);
   assert.equal(r.waa, undefined, 'Moderate does not turn history off');
   assert.equal(sets(events).waa, undefined);
   await context.close();

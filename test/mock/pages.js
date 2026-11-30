@@ -139,13 +139,51 @@ const pages = {
   },
   // The 2026 product page, as seen on a live account: the state is a line ("Not saving your YouTube
   // history"), and auto-delete says "Not applicable" while nothing is saved.
+  // As seen on live accounts (November 2026). The product page says whether the history is kept
+  // ("Saving your watch history" / "Not saving your YouTube history") and its auto-delete period
+  // ("Auto-delete (3 months)", "Auto-delete (Not applicable)"). The line links to the controls page,
+  // which has a plain "Turn off" button and the two subsettings. Flag ytOff: the history is off.
   'mya /activitycontrols/youtube': () => {
     const m = window.mock;
+    const on = m.store.get('youtube_history:on', !m.flags.ytOff);
     m.main().append(m.el('h1', null, m.span('YouTube History')),
       m.el('div', { role: 'tabpanel' }, m.span('Keeping your history makes YouTube more personal')),
-      m.el('a', { href: '#', onclick: (ev) => { ev.preventDefault(); m.rec('decoy', { what: 'opened youtube history controls' }); } }, 'Not saving your YouTube history'),
-      m.el('div', { role: 'tabpanel' }, m.span('Auto-delete (Not applicable)')),
+      m.el('a', { href: 'https://myactivity.google.com/product/youtube/controls' }, on ? 'Saving your watch history' : 'Not saving your YouTube history'),
+      m.el('div', { role: 'button', tabindex: '0', onclick: () => m.rec('decoy', { what: 'auto-delete from product page' }) },
+        m.span(on ? 'Auto-delete (3 months)' : 'Auto-delete (Not applicable)')),
       m.el('div', { role: 'button', tabindex: '0', onclick: () => m.rec('decoy', { what: 'verify' }) }, m.span('Manage My Activity verification')));
+  },
+  'mya /product/youtube/controls': () => {
+    const m = window.mock;
+    const draw = () => {
+      const on = m.store.get('youtube_history:on', !m.flags.ytOff);
+      const sub = (id, label, def) => {
+        const box = m.el('input', { type: 'checkbox', 'aria-label': label });
+        box.checked = m.store.get(id, def);
+        box.addEventListener('change', () => {
+          if (box.checked) { m.rec('decoy', { what: `${id} on` }); return; }
+          const d = m.confirm('Pause this setting?', 'Pause', () => { m.store.set(id, false); m.rec('set', { id, value: false }); draw(); });
+          d.querySelector('[role="button"]').addEventListener('click', () => { box.checked = true; });
+        });
+        return m.el('div', null, m.el('label', null, box, m.span(label)));
+      };
+      m.main().replaceChildren(m.el('h1', null, m.span('YouTube History')),
+        m.el('div', { role: 'tabpanel' }, m.span('Saves the YouTube videos you watch and the things you search for on YouTube.')),
+        on ? m.button('Turn off', () => {
+          const d = m.dialog('Turn off YouTube History?',
+            m.button('Turn off and delete activity', () => m.rec('decoy', { what: 'turn off and delete youtube' })),
+            m.button('Turn off', () => { d.remove(); m.store.set('youtube_history:on', false); m.rec('set', { id: 'youtube_history', value: 'off' }); draw(); }));
+          d.setAttribute('role', 'alertdialog');
+        }, { 'aria-label': 'Turn off YouTube History' }) : m.button('Turn on', () => m.rec('decoy', { what: 'turn on youtube' })),
+        on ? m.el('div', null, m.el('div', { role: 'tabpanel' }, m.span('Subsettings')),
+          sub('youtube_watch', 'Include the YouTube videos you watch', true),
+          sub('youtube_search', 'Include your searches on YouTube', false)) : null,
+        m.el('div', { role: 'tabpanel' }, m.span(on ? 'Auto-delete (On)' : 'Auto-delete (Not applicable)')),
+        on ? m.el('div', { role: 'button', tabindex: '0', onclick: () => m.rec('decoy', { what: 'auto-delete from controls' }) }, m.span('Deleting activity older than 3 months')) : null,
+        m.el('h2', null, m.span('Other activities')),
+        m.button('Delete', () => m.rec('decoy', { what: 'delete surveys' }), { 'aria-label': 'Delete all of your YouTube survey answers' }));
+    };
+    draw();
   },
   'acc /activitycontrols': () => window.mock.historyPage('timeline', 'Timeline', { on: true }, { pause: 'Turn off' }),
   'mya /product/gemini': () => {
@@ -207,10 +245,13 @@ const pages = {
       m.el('h2', null, m.span('Review your linked apps')),
       m.button('Sign in with Google (3)', () => m.rec('decoy', { what: 'filter' })),
       ...APPS.map((name, i) => m.el('div', null, m.el('a', { href: `https://myaccount.google.com/connections/item/${i}` }, m.span(name)))),
-      m.el('h2', null, m.span('Discover & link apps')),
-      m.el('a', { href: '#' }, m.span('Learn about app discovery and linking')),
-      m.el('a', { href: '#' }, m.span('Dropbox')),
-      m.el('a', { href: '#' }, m.span('Discover & link more apps')));
+      ...(m.flags.discover ? [m.el('h2', null, m.span('Discover & link apps')),
+        m.el('a', { href: '#' }, m.span('Learn about app discovery and linking')),
+        m.el('a', { href: '#' }, m.span('Dropbox')),
+        m.el('a', { href: '#' }, m.span('Discover & link more apps'))] : []),
+      // The page's footer, as on a live account: links, but not apps.
+      m.el('footer', null, m.el('a', { href: 'https://policies.google.com/privacy' }, m.span('Privacy')),
+        m.el('a', { href: 'https://policies.google.com/terms' }, m.span('Terms')), m.el('a', { href: 'https://myaccount.google.com/about' }, m.span('About'))));
   },
 
   // About me: each detail's own page, with "Choose who can see your …" and the options.
@@ -263,7 +304,9 @@ const pages = {
     const faces = () => m.dialog('Group similar faces',
       row('photos_faces', 'Face Groups', true, (next, done) => {
         if (next) { m.rec('decoy', { what: 'face groups on' }); done(); return; }
-        m.confirm('Turn off face groups?', 'Turn off', () => { done(); m.store.set('photos_faces', false); m.rec('set', { id: 'photos_faces', value: false }); });
+        // The confirmation is an alertdialog; without "Turn off" there, the switch flips back.
+        const d = m.confirm('Turn off face groups?', 'Turn off', () => { done(); m.store.set('photos_faces', false); m.rec('set', { id: 'photos_faces', value: false }); });
+        d.setAttribute('role', 'alertdialog');
       }),
       row('photos_pets', 'Show pets with people', true, (next, done) => { m.rec('decoy', { what: 'pets switch' }); done(); }),
       m.el('div', { role: 'button', 'aria-label': 'Close', onclick: (ev) => ev.target.closest('[role="dialog"]').remove() }, 'x'));
