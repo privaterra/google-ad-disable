@@ -437,7 +437,8 @@ const pages = {
     const TABS = { general, accounts, fwdandpop, chat };
     const draw = () => {
       const tab = (location.hash.match(/^#settings\/(\w+)$/) || [])[1];
-      if (!TABS[tab]) {
+      // Only the four tabs drawn here, never a name such as "__proto__" from the address.
+      if (!Object.prototype.hasOwnProperty.call(TABS, tab) || typeof TABS[tab] !== 'function') {
         m.main().replaceChildren(m.el('h1', null, m.span('Inbox')), m.el('a', { href: '#settings/general' }, m.span('See all settings')));
         return;
       }
