@@ -3,9 +3,9 @@
 Notable changes to this project. Versions follow [semantic versioning](https://semver.org/).
 Each release on GitHub carries the section for its version.
 
-## [Unreleased]
+## [0.3.0] - 2026-11-30
 
-From the feedback on 0.2.0 and the log of its first live run.
+From the feedback on 0.2.0, the log of its first live run and a dry run of these additions. **The fixes from that dry run have not been tried on a live account yet, and the removal tasks have only had dry runs: start with a dry run, and read what it would remove.**
 
 ### Added
 
@@ -88,5 +88,6 @@ Never published as a release. The first version: the engine of [fb-ad-disable](h
 - From fb-ad-disable: the menu, dry run, the run that carries on across page loads and sites, the report with "what the page showed", the log, CSV export with formula protection, remembered entries, the backup file, and the three ways to run (extension, userscript, console).
 - Chrome extension with its own icons, the privacy policy, INSTALL.md, and STORE_LISTING.md with everything the Chrome Web Store dashboard asks for.
 
+[0.3.0]: https://github.com/privaterra/google-ad-disable/releases/tag/v0.3.0
 [0.2.0]: https://github.com/privaterra/google-ad-disable/releases/tag/v0.2.0
 [0.1.0]: https://github.com/privaterra/google-ad-disable/commit/4e954e3
