@@ -434,15 +434,16 @@ const pages = {
       row('Chat:', ...radios('gmail_chat', [['chat', 'Google Chat'], ['off', 'Off']], 'chat')),
       row('Meet:', input('checkbox', 'gmail_meet', 'hide', 'Hide the Meet section in the main menu', m.store.get('gmail_meet', false))))];
 
-    const TABS = { general, accounts, fwdandpop, chat };
+    // A Map: only these four names, and none from Object's prototype ("__proto__", "constructor"…).
+    const TABS = new Map([['general', general], ['accounts', accounts], ['fwdandpop', fwdandpop], ['chat', chat]]);
     const draw = () => {
       const tab = (location.hash.match(/^#settings\/(\w+)$/) || [])[1];
-      // Only the four tabs drawn here, never a name such as "__proto__" from the address.
-      if (!Object.prototype.hasOwnProperty.call(TABS, tab) || typeof TABS[tab] !== 'function') {
+      const drawTab = TABS.get(tab);
+      if (!drawTab) {
         m.main().replaceChildren(m.el('h1', null, m.span('Inbox')), m.el('a', { href: '#settings/general' }, m.span('See all settings')));
         return;
       }
-      m.main().replaceChildren(m.el('h1', null, m.span('Settings')), tabs(), ...TABS[tab](), saveChanges());
+      m.main().replaceChildren(m.el('h1', null, m.span('Settings')), tabs(), ...drawTab(), saveChanges());
     };
     window.addEventListener('hashchange', draw);
     draw();
