@@ -22,7 +22,8 @@
         "https://photos.google.com/u/*/settings*",
         "https://www.youtube.com/account_privacy*",
         "https://www.google.com/search-personalization*",
-        "https://pay.google.com/gp/w/home/paymentmethods*"
+        "https://pay.google.com/gp/w/home/paymentmethods*",
+        "https://payments.google.com/payments/u/*/payment_methods*"
       ],
       "js": ["google-ad-disable.js"],
       "run_at": "document_idle"
