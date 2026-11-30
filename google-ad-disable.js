@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google Ad Disable & Privacy Hardener
 // @namespace    https://github.com/privaterra/google-ad-disable
-// @version      0.1.0
+// @version      0.2.0
 // @description  Turn off personalized ads, limit what Google uses for ads, and tighten your Google Account activity and privacy settings from one menu.
 // @license      MIT
 // @homepageURL  https://github.com/privaterra/google-ad-disable
@@ -41,7 +41,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.1.0';
+  const VERSION = '0.2.0';
   const TAG = '[google-ad-disable]';
   const KEY = 'gAdDisableState';
   const MEMORY_KEY = 'gAdDisableItems';

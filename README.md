@@ -20,7 +20,7 @@ The script only clicks controls on Google's own settings pages, the same ones yo
 
 It is the sister project of [fb-ad-disable](https://github.com/privaterra/fb-ad-disable), which does the same for Facebook, and shares its engine. See [How Google differs from Facebook](#how-google-differs-from-facebook).
 
-> **Status: 0.1.0, not yet run on a live account.** Everything below is tested against mock pages built from Google's help pages (November 2026). Google's real pages will differ in places. Start with a **dry run**, and send the log of your first run (see [Reporting a problem](#troubleshooting)): that is how fb-ad-disable got from its first version to one that works on live pages.
+> **Status: 0.2.0, dry runs only on a live account so far.** Everything below is tested against mock pages built from Google's help pages (November 2026), and three dry runs on one live account corrected the labels that differed. A run that changes settings has not been checked live yet, and other accounts will show pages this one did not. Start with a **dry run**, and send the log of your first run (see [Reporting a problem](#troubleshooting)): that is how fb-ad-disable got from its first version to one that works on live pages.
 
 ## Before you start
 

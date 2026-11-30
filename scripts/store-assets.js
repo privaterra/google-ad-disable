@@ -22,7 +22,8 @@ const LIB = fs.readFileSync(path.join(ROOT, 'test', 'mock', 'lib.js'), 'utf8');
 const ICONS = path.join(ROOT, 'icons');
 const STORE = path.join(ROOT, 'store');
 const DARK = '#0f4c47';
-const HOST = { myadcenter: 'mac', adssettings: 'ads', myactivity: 'mya', myaccount: 'acc' };
+const HOST = { 'myadcenter.google.com': 'mac', 'adssettings.google.com': 'ads', 'myactivity.google.com': 'mya', 'myaccount.google.com': 'acc',
+  'mail.google.com': 'mail', 'photos.google.com': 'photos', 'www.youtube.com': 'yt', 'www.google.com': 'www' };
 
 // The icon: a shield with a struck-through "AD". Small sizes leave the letters out.
 function iconSvg(size) {
@@ -45,9 +46,9 @@ async function mockContext(browser, options) {
   await context.exposeFunction('GM_deleteValue', (k) => { values.delete(k); });
   await context.addInitScript(() => { window.GM_registerMenuCommand = (name, fn) => { window.__openMenu = fn; }; });
   await context.route('**/*', (route) => route.abort());
-  await context.route(/^https:\/\/(myadcenter|adssettings|myactivity|myaccount)\.google\.com\//, (route) => {
+  await context.route(/^https:\/\/(myadcenter|adssettings|myactivity|myaccount|mail|photos|www)\.google\.com\/|^https:\/\/www\.youtube\.com\//, (route) => {
     const url = new URL(route.request().url());
-    const host = HOST[url.hostname.split('.')[0]];
+    const host = HOST[url.hostname];
     const p = url.pathname.replace(/\/+$/, '') || '/';
     const js = (body) => route.fulfill({ contentType: 'text/javascript; charset=utf-8', body });
     if (p === '/__mock.js') return js(LIB);
