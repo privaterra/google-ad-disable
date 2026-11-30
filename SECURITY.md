@@ -53,7 +53,7 @@ Not changed, and worth doing: pin the GitHub Actions to commit SHAs instead of m
 - **Locked versions.** `package-lock.json` pins every library. CI installs exactly those with `npm ci`.
 - **Updates.** Dependabot checks npm and the GitHub Actions used here every week and opens a pull request for each update. CI tests it.
 - **Advisories.** `npm audit` runs on every push, every pull request, and weekly. It fails the build when a published advisory affects a library in use. The weekly run also tests against the newest release of every library, ahead of the lockfile.
-- **Code scanning.** CodeQL analyses the JavaScript on every push and weekly.
+- **Code scanning.** Not run: GitHub's code scanning (CodeQL) needs GitHub Code Security on a private repository, which this one does not have, so the CodeQL workflow was removed. To bring it back, enable code scanning (Settings → Advanced Security) and add GitHub's default CodeQL setup or a workflow.
 
 Two switches in the repository's settings complete this and cannot be set from the code:
 **Dependabot alerts** and **Dependabot security updates**, under Settings → Advanced Security.

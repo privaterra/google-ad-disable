@@ -33,6 +33,7 @@ Each release on GitHub carries the section for its version.
 - The value kept across Gmail's reload is checked like the rest of a saved run.
 - Clicks that open a row, a section or a choice refuse anything labelled delete, remove, clear or erase, like clicks that change a setting.
 - CI and release workflows no longer leave the GitHub token in the checkout (`persist-credentials: false`).
+- The CodeQL workflow is removed: code scanning is not available on this private repository, so it failed on every push. See SECURITY.md to bring it back.
 
 ### Fixed, from the second live dry run
 
