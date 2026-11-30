@@ -425,14 +425,18 @@ const pages = {
         ask(`Remove ${addr}?`, () => { m.store.set('gmail_fwd_addresses', m.store.get('gmail_fwd_addresses', fwd).filter((x) => x !== addr)); m.rec('removed', { id: 'gmail_fwd_addresses', value: addr }); draw(); });
       });
       return [m.el('table', null,
-        row('Forwarding:', fwd.length ? sel : m.el('button', null, 'Add a forwarding address'),
-          ...radios('gmail_forwarding', [['off', 'Disable forwarding'], ['on', 'Forward a copy of incoming mail to']], 'on')),
-        row('POP download:', ...radios('gmail_pop', [['all', 'Enable POP for all mail'], ['new', 'Enable POP for mail that arrives from now on'], ['off', 'Disable POP']], 'all')),
+        // As on a live account: the forwarding choice only shows once there is an address; with POP
+        // off, neither "Enable POP" choice is ticked and there is no "Disable POP".
+        row('Forwarding:', ...(fwd.length ? [sel, ...radios('gmail_forwarding', [['off', 'Disable forwarding'], ['on', 'Forward a copy of incoming mail to']], 'on')]
+          : [m.el('button', null, 'Add a forwarding address')])),
+        m.store.get('gmail_pop', 'all') === 'off'
+          ? row('POP download:', m.span('1. Status: POP is disabled'), ...radios('gmail_pop', [['all', 'Enable POP for all mail'], ['new', 'Enable POP for mail that arrives from now on']], 'off'))
+          : row('POP download:', ...radios('gmail_pop', [['all', 'Enable POP for all mail'], ['new', 'Enable POP for mail that arrives from now on'], ['off', 'Disable POP']], 'all')),
         row('IMAP access:', m.span('IMAP is always on')))];
     };
     const chat = () => [m.el('table', null,
       row('Chat:', ...radios('gmail_chat', [['chat', 'Google Chat'], ['off', 'Off']], 'chat')),
-      row('Meet:', input('checkbox', 'gmail_meet', 'hide', 'Hide the Meet section in the main menu', m.store.get('gmail_meet', false))))];
+      row('Meet:', ...radios('gmail_meet', [['show', 'Show the Meet section in the main menu'], ['hide', 'Hide the Meet section in the main menu']], 'show')))];
 
     // The tab named in the address, chosen by a switch: no function is ever looked up by that name.
     const tabContent = (tab) => {
@@ -491,7 +495,7 @@ const pages = {
     m.main().append(m.el('h1', null, m.span('Your devices')),
       ...m.devices.map(([id, name, current]) => m.el('div', { role: 'listitem' },
         m.el('a', { href: `https://myaccount.google.com/device-activity/id/${id}` }, m.span(name)),
-        current && !m.flags.noCurrent ? m.span('This device') : null, out.includes(id) ? m.span('Signed out') : null)));
+        current && !m.flags.noCurrent && !m.flags.listUnmarked ? m.span('This device') : null, out.includes(id) ? m.span('Signed out') : null)));
   },
   ...Object.fromEntries(DEVICES.map(([key]) => [`acc /device-activity/id/${key}`, () => {
     const m = window.mock;
@@ -533,7 +537,7 @@ const pages = {
         ...on.map((who) => m.el('div', { role: 'listitem' }, m.span(who), m.button('Stop', () => {
           m.store.set('sharing', m.store.get('sharing', ['Alex']).filter((x) => x !== who)); m.rec('set', { id: 'location_sharing', value: `stopped ${who}` }); draw();
         }))),
-        on.length ? null : m.el('p', null, m.span("You're not sharing your location with anyone")));
+        on.length ? null : m.el('p', null, m.span("You aren't sharing your real-time location with anyone on Google.")));
     };
     draw();
   },
