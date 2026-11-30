@@ -48,6 +48,16 @@ Running on services people use every day, not only on settings sites, widens wha
 
 Not changed, and worth doing: pin the GitHub Actions to commit SHAs instead of major tags (`actions/checkout@v7`), so a moved tag cannot change what runs with `contents: write` in the release job. Dependabot keeps SHA pins current too.
 
+## Removal tasks
+
+Removing linked apps, signing out devices, removing payment methods and the Gmail removals go against the rule the script started with, "never delete". They are kept apart from it:
+
+- Each is its own task, off unless you tick it (Gmail security is ticked by choosing Max, and can be unticked), and the menu marks it "Removes things".
+- They go through one function, separate from the one every other click goes through. It clicks only a control whose whole name is one of the task's removals ("Remove access", "Delete link", "Stop using Sign in with Google", "Sign out", "Remove", Gmail's "delete"), then a confirmation from the task's own list, and refuses any control that would delete activity, history or data. Every other click still refuses anything labelled delete, remove, clear or erase. Tested with a "Delete all your data in this app" decoy.
+- "Sign out of all other devices" signs out nothing when the page does not show which device is this one. Tested.
+- A dry run lists everything that would be removed, and removes nothing. Tested.
+- Addresses read in Gmail are masked in the report and the log.
+
 ## Keeping it current
 
 - **Locked versions.** `package-lock.json` pins every library. CI installs exactly those with `npm ci`.
