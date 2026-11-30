@@ -3,6 +3,15 @@
 Notable changes to this project. Versions follow [semantic versioning](https://semver.org/).
 Each release on GitHub carries the section for its version.
 
+## [Unreleased]
+
+### Fixed, from the first live run of 0.3.0
+
+- **Face groups** now stays off: Photos' confirmation is "Delete all face groups?" with a **"Delete face groups"** button, which the script refused as a deletion. The face-groups task, which you tick knowing it deletes them, may now click exactly that button, through the removal guard.
+- **Remove all linked apps** removed nothing: each app's page has **"Delete all"**, then **"Confirm"**. "Delete all" is now one of the removals (its whole label only; "Delete all your data…" is still refused), and a removal kept behind "See details" is opened first. The first app with no removal button found has its page written to the log.
+- **Sign out of all other devices**: more wordings for this device ("Active now", "you're using"…), exactly one session must match, and the first session page opened is written to the log, to learn Google's wording.
+- **Payment methods**: the message names the frame Google Pay draws the list in.
+
 ## [0.3.0] - 2026-11-30
 
 From the feedback on 0.2.0, the log of its first live run and a dry run of these additions. **The fixes from that dry run have not been tried on a live account yet, and the removal tasks have only had dry runs: start with a dry run, and read what it would remove.**
