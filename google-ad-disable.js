@@ -16,6 +16,7 @@
 // @match        https://www.youtube.com/account_privacy*
 // @match        https://www.google.com/search-personalization*
 // @match        https://pay.google.com/gp/w/home/paymentmethods*
+// @match        https://payments.google.com/payments/u/*/payment_methods*
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_deleteValue
@@ -60,6 +61,7 @@
     'www.youtube.com': /^\/account_privacy\/?$/,
     'www.google.com': /^\/search-personalization\/?$/,
     'pay.google.com': /^\/gp\/w\/home\/paymentmethods\/?$/,
+    'payments.google.com': /^\/payments\/u\/\d+\/payment_methods\/?$/,
   };
   const allowed = (loc) => HOSTS.test(loc.hostname) ||
     (Object.prototype.hasOwnProperty.call(ELSEWHERE, loc.hostname) && ELSEWHERE[loc.hostname].test(loc.pathname));
@@ -273,7 +275,8 @@
     buttons: ['sign out'], confirm: ['sign out', 'confirm', 'ok'],
     current: ['this device', 'your current session', 'current session', 'current device', "you're using", 'you are using', 'currently using', 'this session', 'active now'],
     manual: 'Google Account → Security & sign-in → Your devices → Manage all devices: open each device but this one → Sign out.' };
-  const PAYMENTS = { id: 'payments', title: 'Payment methods: removed', urls: ['https://pay.google.com/gp/w/home/paymentmethods'],
+  // Google Pay draws the list in a frame from payments.google.com: that address is the second try.
+  const PAYMENTS = { id: 'payments', title: 'Payment methods: removed', urls: ['https://pay.google.com/gp/w/home/paymentmethods', 'https://payments.google.com/payments/u/0/payment_methods'],
     buttons: ['remove'], confirm: ['remove', 'confirm', 'ok', 'yes'],
     manual: 'Google Wallet (wallet.google.com) or Google Pay (pay.google.com) → Payment methods: each card → Remove. A card that pays for a subscription has to be replaced there first.' };
 
@@ -471,7 +474,7 @@
       const p = st.prog && typeof st.prog === 'object' && !Array.isArray(st.prog) && Object.prototype.hasOwnProperty.call(st.prog, id) ? st.prog[id] : null;
       const str = (v) => (typeof v === 'string' ? v.slice(0, 200) : '');
       if (p && typeof p === 'object') prog[id] = { removed: names(p.removed), failed: names(p.failed), current: str(p.current), done: names(p.done), scanned: names(p.scanned),
-        mine: str(p.mine), phase: ['scan', 'out'].includes(p.phase) ? p.phase : '', conflict: p.conflict === true };
+        mine: str(p.mine), mineName: str(p.mineName), mineWhy: str(p.mineWhy), phase: ['scan', 'out'].includes(p.phase) ? p.phase : '', conflict: p.conflict === true };
     }
     st.prog = prog;
     st.recs = names(st.recs).slice(0, 40).map((x) => x.slice(0, 300));
@@ -2006,6 +2009,9 @@
     const listUrl = units[state.idx].url;
     const listPath = new URL(listUrl).pathname.replace(/\/+$/, '');
     const isCurrent = (el) => hit(norm(el.textContent), cfg.current, 'includes');
+    // The words that made a session this device, quoted in the report so you can check them.
+    const whyCurrent = (el) => { const t2 = norm(el.textContent); const m = cfg.current.find((w) => t2.includes(w)); return m ? clip(m, 60) : ''; };
+    const kept = () => (prog.mine ? `; kept as this device: ${prog.mineName || 'one session'}${prog.mineWhy ? ` (“${prog.mineWhy}”)` : ''}` : '');
     const pageIsCurrent = () => findText(cfg.current, { root: mainRoot(), mode: 'includes' }).some(visible);
     // A session is known by its page's address: many share a name ("Mac OS", "macOS").
     const keyOf = (a) => { try { return new URL(a.href).pathname.replace(/\/+$/, ''); } catch (e) { return ''; } };
@@ -2036,7 +2042,12 @@
           e.seen = snapshot(new Map());
           throw e;
         }
-        if (marked.length === 1) prog.mine = keyOf(marked[0]);
+        if (marked.length === 1 && !prog.mine) {
+          prog.mine = keyOf(marked[0]);
+          prog.mineName = nameOf(marked[0]);
+          prog.mineWhy = whyCurrent(holder(marked[0])) || whyCurrent(marked[0]);
+          log(`  this device: ${prog.mineName} (the list says “${prog.mineWhy}”)`);
+        }
         // The list does not say which one is this device: each session's own page is opened, reading
         // only, until one says so. Nothing is signed out before it is found.
         if (!prog.mine) {
@@ -2055,7 +2066,7 @@
         if (state.opts.dryRun) {
           const names = others.map(nameOf);
           for (const name of names) record({ task: 'device', name, result: 'would be signed out (dry run)', action: 'none' });
-          return names.length ? { status: 'dry', detail: `would sign out ${names.length}: ${names.join(' · ')}` } : { status: 'already', detail: 'signed in on this device only' };
+          return names.length ? { status: 'dry', detail: `would sign out ${names.length}: ${names.join(' · ')}${kept()}` } : { status: 'already', detail: `signed in on this device only${kept()}` };
         }
         if (!others.length) break;
         prog.current = keyOf(others[0]); prog.phase = 'out';
@@ -2070,7 +2081,15 @@
         // The first session page opened: what it shows goes into the log, to learn Google's wording.
         if (!prog.scanned.length) log(`  the first session's page showed: ${snapshot(new Map())}`);
         prog.scanned.push(key);
-        if (pageIsCurrent()) { if (prog.mine && prog.mine !== key) prog.conflict = true; else prog.mine = key; }
+        if (pageIsCurrent()) {
+          if (prog.mine && prog.mine !== key) prog.conflict = true;
+          else {
+            prog.mine = key;
+            prog.mineName = clip(firstText(document.querySelector('h1,[role="heading"]') || mainRoot()), 80);
+            prog.mineWhy = clip(findText(cfg.current, { root: mainRoot(), mode: 'includes' }).filter(visible).map((el) => el.textContent)[0] || '', 120);
+            log(`  this device: ${prog.mineName} (its page says “${prog.mineWhy}”)`);
+          }
+        }
       } else if (key === prog.mine || pageIsCurrent()) {
         prog.done.push(key); prog.failed.push(name);
         record({ task: 'device', name, result: 'this device: kept', action: 'none' });
@@ -2085,9 +2104,9 @@
       await backTo(listUrl, cfg.id);
       await waitFor(() => entries().length, 10000).catch(() => null);
     }
-    const kept = prog.failed.length;
-    if (!prog.removed.length && !kept) return { status: 'already', detail: 'signed in on this device only' };
-    return { status: prog.removed.length ? 'changed' : 'manual', detail: `${prog.removed.length} signed out${prog.removed.length ? ` (${prog.removed.join(' · ')})` : ''}${kept ? `; not signed out: ${prog.failed.join(' · ')}` : ''}` };
+    const notOut = prog.failed.length;
+    if (!prog.removed.length && !notOut) return { status: 'already', detail: `signed in on this device only${kept()}` };
+    return { status: prog.removed.length ? 'changed' : 'manual', detail: `${prog.removed.length} signed out${prog.removed.length ? ` (${prog.removed.join(' · ')})` : ''}${notOut ? `; not signed out: ${prog.failed.join(' · ')}` : ''}${kept()}` };
   }
 
   // Payment methods: "Remove" next to each card, then the confirmation.
@@ -2109,8 +2128,9 @@
       if (findText(NONE, { mode: 'includes' }).some(visible)) return { status: 'already', detail: 'no payment methods saved' };
       // Google Pay draws the list inside a frame from another address, which no extension page script can reach.
       const frames = [...document.querySelectorAll('iframe')].filter(visible).map((f) => { try { const u = new URL(f.src); return u.hostname + u.pathname; } catch (e) { return ''; } }).filter(Boolean);
-      throw new Error(frames.length ? `Google Pay shows your payment methods inside a frame (${frames.slice(0, 3).join(', ')}) this script cannot work in: remove them by hand`
-        : 'found no payment methods with a “Remove” button');
+      // In a frame: the run tries the frame's own address next (RowMissing moves on to it).
+      if (frames.length) throw new RowMissing(`Google Pay shows your payment methods inside a frame (${frames.slice(0, 3).join(', ')}) this script cannot work in: remove them by hand`);
+      throw new Error('found no payment methods with a “Remove” button');
     }
     if (state.opts.dryRun) {
       const names = buttons().map(nameOf);

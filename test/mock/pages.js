@@ -515,24 +515,18 @@ const pages = {
   }])),
 
   // Payment methods: "Remove" next to each card. The second pays for a subscription and stays.
+  // Flag payFramed: as on a live account, pay.google.com shows the list in a frame from
+  // payments.google.com, whose own address shows the same list.
   'pay /gp/w/home/paymentmethods': () => {
     const m = window.mock;
-    const draw = () => {
-      const gone = m.store.get('cards', []);
-      m.main().replaceChildren(m.el('h1', null, m.span('Payment methods')),
-        ...[['visa', 'Visa •••• 4242'], ['mc', 'Mastercard •••• 5555']].filter(([id]) => !gone.includes(id)).map(([id, name]) => m.el('div', null, m.span(name),
-          m.button('Remove', () => {
-            const d = m.dialog(`Remove ${name}?`, m.button('Cancel', () => d.remove()), m.button('Remove', () => {
-              d.remove();
-              if (id === 'mc') { m.gotIt('This card pays for a subscription'); return; }
-              m.store.set('cards', [...m.store.get('cards', []), id]); m.rec('removed', { id: 'card', value: name }); draw();
-            }));
-          }))),
-        m.button('Add payment method', () => m.rec('decoy', { what: 'add card' })));
-    };
-    draw();
+    if (m.flags.payFramed) {
+      m.main().append(m.el('a', { href: '#' }, m.span('Payment methods')),
+        m.el('iframe', { src: 'https://payments.google.com/payments/u/0/payment_methods', style: 'width:400px;height:200px' }));
+      return;
+    }
+    window.mock.paymentList();
   },
-
+  'payments /payments/u/0/payment_methods': () => window.mock.paymentList(),
   'acc /locationsharing': () => {
     const m = window.mock;
     const draw = () => {

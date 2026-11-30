@@ -15,15 +15,15 @@ const SCRIPT = fs.readFileSync(path.join(ROOT, 'google-ad-disable.js'), 'utf8');
 const LIB = fs.readFileSync(path.join(__dirname, 'mock', 'lib.js'), 'utf8');
 const { version: VERSION } = require('../package.json');
 const HOST = { 'myadcenter.google.com': 'mac', 'adssettings.google.com': 'ads', 'myactivity.google.com': 'mya', 'myaccount.google.com': 'acc',
-  'mail.google.com': 'mail', 'photos.google.com': 'photos', 'www.youtube.com': 'yt', 'aboutme.google.com': 'about', 'www.google.com': 'www', 'pay.google.com': 'pay' };
+  'mail.google.com': 'mail', 'photos.google.com': 'photos', 'www.youtube.com': 'yt', 'aboutme.google.com': 'about', 'www.google.com': 'www', 'pay.google.com': 'pay', 'payments.google.com': 'payments' };
 
 // Serves the mock pages on the real hostnames. `inject` adds the script to every page, the way a
 // userscript manager would.
-async function mockGoogle(context, { inject = false, adsOff = false, noSearch = false, deleteOnly = false, deleteSwitch = false, ytOff = false, discover = false, noCurrent = false, listUnmarked = false } = {}) {
+async function mockGoogle(context, { inject = false, adsOff = false, noSearch = false, deleteOnly = false, deleteSwitch = false, ytOff = false, discover = false, noCurrent = false, listUnmarked = false, payFramed = false } = {}) {
   const events = [];
   await context.exposeFunction('__record', (json) => { events.push(JSON.parse(json)); });
   await context.route('**/*', (route) => route.abort()); // never touch the real internet
-  await context.route(/^https:\/\/(myadcenter|adssettings|myactivity|myaccount|mail|photos|aboutme|www|pay)\.google\.com\/|^https:\/\/www\.youtube\.com\//, (route) => {
+  await context.route(/^https:\/\/(myadcenter|adssettings|myactivity|myaccount|mail|photos|aboutme|www|pay|payments)\.google\.com\/|^https:\/\/www\.youtube\.com\//, (route) => {
     const url = new URL(route.request().url());
     const host = HOST[url.hostname];
     const p = url.pathname.replace(/\/+$/, '') || '/';
@@ -34,7 +34,7 @@ async function mockGoogle(context, { inject = false, adsOff = false, noSearch = 
     return route.fulfill({
       contentType: 'text/html; charset=utf-8',
       body: `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>mock</title></head><body><div id="main"></div>
-        <script>window.__flags = ${JSON.stringify({ adsOff, noSearch, deleteOnly, deleteSwitch, ytOff, discover, noCurrent, listUnmarked })}</script>
+        <script>window.__flags = ${JSON.stringify({ adsOff, noSearch, deleteOnly, deleteSwitch, ytOff, discover, noCurrent, listUnmarked, payFramed })}</script>
         <script src="/__mock.js"></script><script>(${page ? page.toString() : '() => {}'})()</script>
         ${inject ? '<script src="/__gad.js"></script>' : ''}</body></html>`,
     });
@@ -537,7 +537,7 @@ test('removal tasks: a dry run lists what would go; the real run removes linked 
   await configureAndStart(page, { tasks: ['unlink', 'devices', 'payments', 'gmailsec'], dryRun: true });
   const dry = await report(page);
   assert.match(dry.unlink.text, /would remove 2 linked apps: Spotify · Strava/);
-  assert.match(dry.devices.text, /would sign out 2: Pixel 9 · Windows PC/);
+  assert.match(dry.devices.text, /would sign out 2: Pixel 9 · Windows PC; kept as this device: MacBook Pro \(“this device”\)/);
   assert.match(dry.payments.text, /would remove 2: Visa •••• 4242 · Mastercard •••• 5555/);
   assert.match(dry.gmailsec_delegates.text, /would remove 2 delegates/);
   assert.deepEqual(events.filter((e) => e.type !== 'decoy'), [], 'a dry run removes nothing');
@@ -555,6 +555,19 @@ test('removal tasks: a dry run lists what would go; the real run removes linked 
   assert.deepEqual(removedEvents(events), ['linked:Spotify', 'linked:Strava', 'device:Pixel 9', 'device:Windows PC', 'card:Visa •••• 4242']);
   assert.deepEqual(decoys(events), [], 'never this device, never "Delete all your data"');
   assert.equal(await p.locator('#items tbody tr', { hasText: 'signed out' }).count(), 2);
+  await context.close();
+});
+
+test('payment methods: when Google Pay shows them in a frame, the frame’s own address is opened instead', async () => {
+  const context = await browser.newContext();
+  const events = await mockGoogle(context, { inject: true, payFramed: true });
+  await fakeUserscriptApi(context);
+  const page = await openMenu(context);
+  await configureAndStart(page, { tasks: ['payments'], options: { saveLog: true } });
+  const r = await report(page);
+  assert.match(r.payments.text, /1 removed \(Visa •••• 4242\); still listed: Mastercard •••• 5555/);
+  assert.deepEqual(removedEvents(events), ['card:Visa •••• 4242']);
+  assert.match((await saved(page, 'savelog')).text, /not on this page, trying the next one/);
   await context.close();
 });
 
@@ -579,7 +592,7 @@ test('devices: when only a device’s own page says it is this one, each is open
   const page = await openMenu(context);
   await configureAndStart(page, { tasks: ['devices'], dryRun: true });
   const dry = await report(page);
-  assert.match(dry.devices.text, /would sign out 2: Pixel 9 · Windows PC/);
+  assert.match(dry.devices.text, /would sign out 2: Pixel 9 · Windows PC; kept as this device: MacBook Pro \(“This device”\)/);
   assert.deepEqual(removedEvents(events), [], 'a dry run only opens the pages');
   await panel(page).locator('button[name="menu"]').click();
   await configureAndStart(page, { tasks: ['devices'] });

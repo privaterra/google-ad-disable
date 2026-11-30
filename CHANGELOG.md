@@ -7,6 +7,11 @@ Each release on GitHub carries the section for its version.
 
 Fixes from the first live run of 0.3.0, in which Secure Gmail's settings worked. **These fixes have not been tried on a live account yet: start with a dry run, and read the list of linked apps it would remove before a real run.**
 
+### Fixed, from the dry run of 0.3.1
+
+- **Sign out of all other devices** now names the session it keeps as this device, and quotes the words on the page that made it decide ("kept as this device: … (“…”)"), in the dry run and in the real run, and writes them to the log. Check them in a dry run before a real one.
+- **Payment methods**: Google Pay draws the list in a frame from `payments.google.com/payments/u/0/payment_methods`. The script now opens that address itself when the list is in the frame (a new match for the extension and the userscript).
+
 ### Fixed, from the first live run of 0.3.0
 
 - **Face groups** now stays off: Photos' confirmation is "Delete all face groups?" with a **"Delete face groups"** button, which the script refused as a deletion. The face-groups task, which you tick knowing it deletes them, may now click exactly that button, through the removal guard.

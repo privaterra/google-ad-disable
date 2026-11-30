@@ -24,7 +24,7 @@ While a run is in progress, the extension reads the text of the Google settings 
 - if you tick "Review security & sign-in": whether 2-Step Verification, passkeys, a recovery phone and a recovery email are set, and what Security Checkup recommends, for the report's recommendations;
 - when a step fails, a short extract of the text on screen at that moment, with email addresses and long numbers removed, so that you can see why.
 
-It does not read your search, YouTube, location or Gemini history, your email, your contacts, your photos or your password. It runs on `myadcenter.google.com`, `adssettings.google.com`, `myactivity.google.com` and `myaccount.google.com`, and on these settings pages only: Gmail (`mail.google.com/mail/u/…`, whose settings are part of the inbox page; it stays idle there unless a run needs the settings), `photos.google.com/settings`, `www.youtube.com/account_privacy`, `www.google.com/search-personalization` and `pay.google.com/gp/w/home/paymentmethods`.
+It does not read your search, YouTube, location or Gemini history, your email, your contacts, your photos or your password. It runs on `myadcenter.google.com`, `adssettings.google.com`, `myactivity.google.com` and `myaccount.google.com`, and on these settings pages only: Gmail (`mail.google.com/mail/u/…`, whose settings are part of the inbox page; it stays idle there unless a run needs the settings), `photos.google.com/settings`, `www.youtube.com/account_privacy`, `www.google.com/search-personalization`, `pay.google.com/gp/w/home/paymentmethods` and `payments.google.com/payments/u/…/payment_methods`.
 
 ## What the extension stores, and where
 
@@ -58,7 +58,7 @@ The menu and the report have buttons to **save the log**, **export a CSV** of th
 | Permission | Used for |
 | --- | --- |
 | Access to `myadcenter.google.com`, `adssettings.google.com`, `myactivity.google.com` and `myaccount.google.com` | Running the script on Google's ad and account settings pages. |
-| Access to `mail.google.com/mail/u/*`, `photos.google.com/settings`, `www.youtube.com/account_privacy`, `www.google.com/search-personalization` and `pay.google.com/gp/w/home/paymentmethods` | Gmail's smart features and security settings, Photos' face groups, YouTube's privacy switches, Search personalization and payment methods, which are only on those services' own settings pages. |
+| Access to `mail.google.com/mail/u/*`, `photos.google.com/settings`, `www.youtube.com/account_privacy`, `www.google.com/search-personalization`, `pay.google.com/gp/w/home/paymentmethods` and `payments.google.com/payments/u/*/payment_methods` | Gmail's smart features and security settings, Photos' face groups, YouTube's privacy switches, Search personalization and payment methods, which are only on those services' own settings pages. |
 | `storage` | Keeping the run in progress, the database, the run history and your options, as described above. |
 | `activeTab` and `scripting` | When you click the toolbar icon on one of those settings tabs that was open before the extension was installed, loading the script into that tab so its menu can open. |
 
