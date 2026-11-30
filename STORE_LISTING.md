@@ -1,6 +1,6 @@
 # Chrome Web Store listing
 
-Everything the [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole) asks for, ready to copy, tab by tab. It matches version 0.3.0.
+Everything the [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole) asks for, ready to copy, tab by tab. It matches version 0.3.1.
 
 Keep this file, [PRIVACY.md](PRIVACY.md) and the dashboard in step: Google treats a difference between the privacy policy, the dashboard's disclosures and what the extension does as a policy violation.
 
@@ -9,7 +9,7 @@ Keep this file, [PRIVACY.md](PRIVACY.md) and the dashboard in step: Google treat
 - [ ] A Chrome Web Store developer account (one-time registration fee, 2-step verification on the Google account, a verified contact email, and the trader / non-trader declaration in the account settings).
 - [ ] This version merged into `main`, so that the privacy policy URL below opens the published policy.
 - [ ] The item name changed so it does not start with "Google" (see **Trademark risk** below).
-- [ ] At least one run on a live account that changes settings, with its log checked: 0.3.0's Gmail security steps and removal tasks have had dry runs on a live account only, and a reviewer will try it on a real account.
+- [ ] At least one run on a live account that changes settings, with its log checked: 0.3.1's removal tasks have not yet removed anything on a live account, and a reviewer will try it on a real account.
 - [ ] The package built: `npm run build` writes `dist/google-ad-disable-<version>.zip`. Or download that zip from the [release](https://github.com/privaterra/google-ad-disable/releases/latest).
 - [ ] The images in `store/` up to date: `npm run store-assets` draws them again from the current script.
 
@@ -17,7 +17,7 @@ Then: Dashboard → **Add new item** → upload the zip → fill in the tabs bel
 
 ## Package
 
-`dist/google-ad-disable-0.3.0.zip`, built by `npm run build`. It holds only what the extension uses:
+`dist/google-ad-disable-0.3.1.zip`, built by `npm run build`. It holds only what the extension uses:
 
 | File | Purpose |
 | --- | --- |
