@@ -15,6 +15,7 @@
 // @match        https://photos.google.com/u/*/settings*
 // @match        https://www.youtube.com/account_privacy*
 // @match        https://www.google.com/search-personalization*
+// @match        https://pay.google.com/gp/w/home/paymentmethods*
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_deleteValue
@@ -58,6 +59,7 @@
     'photos.google.com': /^(\/u\/\d+)?\/settings(\/|$)/,
     'www.youtube.com': /^\/account_privacy\/?$/,
     'www.google.com': /^\/search-personalization\/?$/,
+    'pay.google.com': /^\/gp\/w\/home\/paymentmethods\/?$/,
   };
   const allowed = (loc) => HOSTS.test(loc.hostname) ||
     (Object.prototype.hasOwnProperty.call(ELSEWHERE, loc.hostname) && ELSEWHERE[loc.hostname].test(loc.pathname));
@@ -127,6 +129,16 @@
       hint: 'Google Photos → Settings → Group similar faces: Face Groups off, so Photos stops recognizing and grouping the faces in your photos. Google then deletes your face groups, the face models and the names you gave them; your photos are not touched. This is the one task that makes Google delete something you made, which is why it is off unless you tick it.' },
     { id: 'connections', on: true, label: 'List apps with access to your account',
       hint: 'Reads the third-party apps and services connected to your Google Account and lists them in the report, with a link to remove the ones you no longer use. Changes nothing.' },
+    { id: 'gmailsec', on: false, label: 'Secure Gmail’s settings',
+      hint: 'Gmail → Settings: removes everyone you granted access to your account (delegates) and every “Send mail as” address but your own, removes forwarding addresses and disables forwarding, disables POP download, turns Chat off and hides Meet, turns the vacation responder off and sets Gmail’s language to English (US). Lists the add-ons to remove by hand. Ticked for you when you choose the Max level. Gmail may ask you to confirm each removal. For the first account signed in in this browser.' },
+    { id: 'security', on: true, label: 'Review security & sign-in',
+      hint: 'Reads Google Account → Security & sign-in and Security Checkup: 2-Step Verification, passkeys, recovery phone and email, and the actions Google recommends. Changes nothing; what to improve goes into the report’s recommendations.' },
+    { id: 'unlink', on: false, removes: true, label: 'Remove all linked apps (third-party connections)',
+      hint: 'Removes every app and service linked to your Google Account: “Remove access”, “Delete link” and “Stop using Sign in with Google” for each one. You will have to sign in to those apps again, and features that need the link (smart home, assistants, AI tools) stop. Their data on the apps’ side is not deleted.' },
+    { id: 'devices', on: false, removes: true, label: 'Sign out of all other devices',
+      hint: 'Google Account → Your devices: signs out every device and session except the one you are using. If the page does not show which one is this device, nothing is signed out. You will have to sign in again on your phone, tablet and other computers.' },
+    { id: 'payments', on: false, removes: true, label: 'Remove all payment methods',
+      hint: 'Google Pay / Wallet → Payment methods: removes every card and account saved for payments. Subscriptions, Google Play and YouTube purchases that use them stop until you add a payment method again; a card in use for a subscription may not be removable.' },
   ];
 
   const LEVELS = [
@@ -135,7 +147,7 @@
     { id: 'moderate', label: 'Moderate',
       hint: 'Web & App Activity, Search history and YouTube History deleted automatically after 3 months · contact info saved from interactions off · people cannot find you by your phone number · your YouTube subscriptions and saved playlists private · About me: birthday, gender and other profile details visible to you only. Features that use your history keep working.' },
     { id: 'max', label: 'Max',
-      hint: 'Everything in Moderate, and Web & App Activity, Search history, YouTube History and Timeline turned off (paused: nothing is deleted) · personalized results and recommendations in Search off. Recommendations and history-based features stop. Also lists the settings to tighten by hand.' },
+      hint: 'Everything in Moderate, and Web & App Activity, Search history, YouTube History (and its watch and search subsettings) and Timeline turned off (paused: nothing is deleted) · personalized results and recommendations in Search off · location sharing with other people stopped · “Secure Gmail’s settings” ticked. Recommendations and history-based features stop. Also lists the settings to tighten by hand.' },
   ];
 
   // How a setting is changed:
@@ -210,6 +222,64 @@
     reload: ['turn off and reload', 'save and reload'],
   };
 
+  // Gmail → Settings, tab by tab. Each change is saved with the page's "Save Changes", after which
+  // Gmail may reload; removals (delegates, "Send mail as", forwarding addresses) apply at once.
+  // IMAP cannot be turned off since January 2025, so it is not listed.
+  const GMAIL_BASE = 'https://mail.google.com/mail/u/0/';
+  const GMAIL_SEC = [
+    { id: 'gmailsec_delegates', title: 'Gmail: people with access to your account', tab: 'accounts', type: 'remove',
+      section: ['grant access to your account'], what: 'delegate',
+      manual: 'Gmail → Settings → Accounts (and Import) → Grant access to your account: “delete” next to each account, then confirm.' },
+    { id: 'gmailsec_sendas', title: 'Gmail: other “Send mail as” addresses', tab: 'accounts', type: 'remove',
+      section: ['send mail as'], what: 'address',
+      manual: 'Gmail → Settings → Accounts (and Import) → Send mail as: “delete” next to every address but your own, then confirm.' },
+    { id: 'gmailsec_fwd_addresses', title: 'Gmail: forwarding addresses', tab: 'fwdandpop', type: 'removeSelect',
+      section: ['forwarding'], what: 'forwarding address',
+      manual: 'Gmail → Settings → Forwarding and POP/IMAP → Forwarding: in the address list, choose “Remove …” for each address, then OK.' },
+    { id: 'gmailsec_forwarding', title: 'Gmail: forwarding', tab: 'fwdandpop', type: 'radio',
+      section: ['forwarding'], option: ['disable forwarding'], done: 'Disable forwarding',
+      manual: 'Gmail → Settings → Forwarding and POP/IMAP → Forwarding: “Disable forwarding” → Save Changes.' },
+    { id: 'gmailsec_pop', title: 'Gmail: POP download', tab: 'fwdandpop', type: 'radio',
+      section: ['pop download'], option: ['disable pop'], done: 'Disable POP',
+      manual: 'Gmail → Settings → Forwarding and POP/IMAP → POP download: “Disable POP” → Save Changes.' },
+    { id: 'gmailsec_chat', title: 'Gmail: Chat', tab: 'chat', type: 'radio',
+      section: ['chat'], option: ['off'], done: 'Off',
+      manual: 'Gmail → Settings → Chat and Meet → Chat: “Off” → Save Changes. This also removes Spaces from Gmail.' },
+    { id: 'gmailsec_meet', title: 'Gmail: Meet in the main menu', tab: 'chat', type: 'check',
+      section: ['meet'], row: ['hide the meet section in the main menu'], value: true, done: 'Hidden',
+      manual: 'Gmail → Settings → Chat and Meet → Meet: “Hide the Meet section in the main menu” → Save Changes.' },
+    { id: 'gmailsec_vacation', title: 'Gmail: vacation responder', tab: 'general', type: 'radio',
+      section: ['vacation responder'], option: ['vacation responder off'], done: 'Off',
+      manual: 'Gmail → Settings → General → Vacation responder: “Vacation responder off” → Save Changes.' },
+    { id: 'gmailsec_language', title: 'Gmail: display language', tab: 'general', type: 'select',
+      section: ['language'], row: ['gmail display language', 'display language'], option: ['english (us)'], done: 'English (US)',
+      manual: 'Gmail → Settings → General → Language: Gmail display language “English (US)” → Save Changes.' },
+  ];
+  const GMAIL_ADDONS = { id: 'gmailsec_addons', title: 'Gmail: add-ons', url: 'https://workspace.google.com/marketplace/myapps',
+    manual: 'Google Workspace Marketplace → Manage apps: ⋮ next to each add-on you do not use → Uninstall → Uninstall App. Add-ons your school or work installed can only be removed by them.' };
+
+  // The removal tasks. Each opens a list, then each entry, and clicks only a button whose whole
+  // name is one of `buttons`, then one of `confirm`. Anything else is left alone and reported.
+  const LINKED = { id: 'unlink', title: 'Linked apps: removed', urls: [ACC + '/linkedapps', ACC + '/connections'],
+    buttons: ['remove access', 'delete link', 'stop using sign in with google', 'stop using', 'delete all connections you have with*'],
+    confirm: ['confirm', 'remove', 'delete', 'stop using', 'ok'],
+    manual: 'Google Account → Security & sign-in → Linked apps (myaccount.google.com/linkedapps): open each app → See details → “Remove access”, “Delete link” or “Stop using Sign in with Google” → Confirm.' };
+  const DEVICES = { id: 'devices', title: 'Other devices: signed out', urls: [ACC + '/device-activity'],
+    buttons: ['sign out'], confirm: ['sign out', 'confirm', 'ok'],
+    current: ['this device', 'your current session', 'current session', 'current device'],
+    manual: 'Google Account → Security & sign-in → Your devices → Manage all devices: open each device but this one → Sign out.' };
+  const PAYMENTS = { id: 'payments', title: 'Payment methods: removed', urls: ['https://pay.google.com/gp/w/home/paymentmethods'],
+    buttons: ['remove'], confirm: ['remove', 'confirm', 'ok', 'yes'],
+    manual: 'Google Wallet (wallet.google.com) or Google Pay (pay.google.com) → Payment methods: each card → Remove. A card that pays for a subscription has to be replaced there first.' };
+
+  // Security & sign-in, read only: what it shows becomes recommendations in the report.
+  const SECURITY = [
+    { id: 'security_signin', title: 'Security & sign-in', url: ACC + '/security', custom: 'securitySignin',
+      manual: 'Google Account → Security & sign-in: check 2-Step Verification, passkeys, and your recovery phone and email.' },
+    { id: 'security_checkup', title: 'Security Checkup', url: ACC + '/security-checkup', custom: 'securityCheckup',
+      manual: 'Google Account → Security Checkup: follow each recommended action.' },
+  ];
+
   const PHOTOS_URL = 'https://photos.google.com/settings';
   const FACES = { id: 'photos_faces', title: 'Google Photos: face groups', url: PHOTOS_URL, kind: 'switch', value: false,
     row: ['face groups', 'face grouping'], reveal: { near: ['group similar faces'], open: ['show more', 'see more'] }, confirm: ['turn off'], optional: true,
@@ -276,6 +346,10 @@
       row: ['personalize search', 'personalized recommendations in search services', 'personalized recommendations in search', 'personalized results in search', 'personalized results', 'personal results'],
       optional: true, gone: 'not offered for your account',
       manual: 'google.com/search-personalization → switch off “Personalize Search” (in your Google Account: Data & privacy → Personalized Recommendations in Search services). Nothing is deleted.', max: false },
+    // Location sharing (Google Maps): stop sharing with everyone. Stopping deletes nothing.
+    { id: 'location_sharing', title: 'Location sharing with other people', urls: [ACC + '/locationsharing'], kind: 'custom', custom: 'stopSharing',
+      optional: true, gone: 'the page shows no one you share your location with',
+      manual: 'Google Account → People & sharing → Location sharing → Manage location sharing: “Stop” next to each person (or in Google Maps → your profile → Location sharing).', max: true },
   ];
   // What no script can change from these pages: listed in the report, with where to do it.
   const BY_HAND = [
@@ -287,13 +361,15 @@
       manual: 'Google Account → Personal info → Your profiles → See profiles → Profile discovery settings → switch off “Profile discovery”.' },
     { id: 'activity_verification', title: 'My Activity: extra verification', url: MYA + '/myactivity', max: true,
       manual: 'My Activity → “Manage My Activity verification” → “Require extra verification” → Save, so your full history needs your password to view.' },
+    { id: 'results_about_you', title: 'Results about you', url: MYA + '/results-about-you', max: true,
+      manual: 'Results about you → Get started: enter your name, phone numbers, home address and email, and choose how to be told. Google then watches Search for results that show them and lets you ask for their removal. It needs your details typed in, so no script does it for you.' },
     { id: 'photos_faces', title: 'Google Photos: face groups', url: 'https://photos.google.com/settings', max: true,
       manual: 'If you do not want Google Photos to group faces: tick “Turn off face groups in Google Photos” in the menu, or Photos → Settings → next to “Group similar faces”, Show more → switch off “Face Groups”. This deletes your face groups and labels.' },
   ];
 
   // Every setting label, so that reading one row never runs into the next.
   const ROWS = [...ADS_OFF.row, ...AD_LIMITS.flatMap((x) => x.row || []), ...AD_ACTIVITY.flatMap((x) => x.row),
-    ...AI.flatMap((x) => x.row), ...PRIVACY.flatMap((x) => x.row), ...FACES.row, ...GMAIL.checkbox.row,
+    ...AI.flatMap((x) => x.row), ...PRIVACY.flatMap((x) => x.row || []), ...FACES.row, ...GMAIL.checkbox.row,
     ...GMAIL.workspace.flatMap((x) => x.row), 'auto-delete'];
 
   // ---------------------------------------------------------------------------
@@ -377,8 +453,22 @@
       .map((r) => ({ ...r, url: safeUrl(r.url) }));
     st.log = (Array.isArray(st.log) ? st.log : []).filter((x) => typeof x === 'string').slice(-20000);
     // What a step left for itself across Gmail's reload: only the key this script writes.
-    const carried = st.carry && typeof st.carry === 'object' && !Array.isArray(st.carry) && Object.prototype.hasOwnProperty.call(st.carry, 'gmail_smart') ? st.carry.gmail_smart : null;
-    st.carry = carried && typeof carried === 'object' && typeof carried.detail === 'string' ? { gmail_smart: { detail: carried.detail.slice(0, 300) } } : {};
+    const carry = {};
+    for (const id of CARRY_IDS) {
+      const c = st.carry && typeof st.carry === 'object' && !Array.isArray(st.carry) && Object.prototype.hasOwnProperty.call(st.carry, id) ? st.carry[id] : null;
+      if (c && typeof c === 'object' && typeof c.detail === 'string') carry[id] = { detail: c.detail.slice(0, 300) };
+    }
+    st.carry = carry;
+    // Progress of the removal tasks, and the recommendations read so far: rebuilt from what this script writes.
+    const names = (v) => (Array.isArray(v) ? v : []).filter((x) => typeof x === 'string').slice(0, 200).map((x) => x.slice(0, 120));
+    const prog = {};
+    for (const id of ['unlink', 'devices']) {
+      const p = st.prog && typeof st.prog === 'object' && !Array.isArray(st.prog) && Object.prototype.hasOwnProperty.call(st.prog, id) ? st.prog[id] : null;
+      if (p && typeof p === 'object') prog[id] = { removed: names(p.removed), failed: names(p.failed), current: typeof p.current === 'string' ? p.current.slice(0, 120) : '' };
+    }
+    st.prog = prog;
+    st.recs = names(st.recs).slice(0, 40).map((x) => x.slice(0, 300));
+    st.startedAt = Number.isFinite(st.startedAt) ? st.startedAt : 0;
     st.records = (Array.isArray(st.records) ? st.records : []).filter((r) => r && typeof r === 'object').slice(0, 5000);
     for (const key of ['alias', 'renav', 'alt', 'altSeen', 'altWhy', 'renavAt', 'reloads', 'adv']) {
       if (st[key] != null && (typeof st[key] !== 'object' || Array.isArray(st[key]))) st[key] = {};
@@ -386,6 +476,8 @@
     return st;
   }
 
+  // Steps whose own last click can reload the page (Gmail's "Turn off and reload" and "Save Changes").
+  const CARRY_IDS = ['gmail_smart', 'gmailsec_forwarding', 'gmailsec_pop', 'gmailsec_chat', 'gmailsec_meet', 'gmailsec_vacation', 'gmailsec_language'];
   let fromWindowName = false; // console mode: the saved run was read from window.name
   let state = null;
   let units = [];
@@ -563,6 +655,19 @@
   function act(el, what) {
     const label = say(el);
     if (DESTRUCTIVE.test(label)) throw new Error(`refused to click “${label}”: it deletes or removes something`);
+    if (state.opts.dryRun) throw new DryRun(what);
+    log('  → ' + what);
+    click(el);
+  }
+
+  // The one exception: a removal you asked for by ticking its task (linked apps, devices, payment
+  // methods, the Gmail security steps). Only a control whose whole name is one of `allowed` is
+  // clicked, and never one that deletes activity or history.
+  const NEVER = /\b(activity|history|account|all of your|everything|data)\b/i;
+  function removeAct(el, allowed, what) {
+    const label = norm(say(el)).replace(/,.*$/, '');
+    if (!hit(label, allowed, 'exact')) throw new Error(`refused to click “${say(el)}”: not one of the removals this task makes`);
+    if (NEVER.test(label) && !/^(remove access|delete link|stop using)/.test(label)) throw new Error(`refused to click “${say(el)}”: it would delete more than this task removes`);
     if (state.opts.dryRun) throw new DryRun(what);
     log('  → ' + what);
     click(el);
@@ -1394,7 +1499,8 @@
   // The 2026 page, "Review your linked apps": one link per app, between that heading and the next
   // one ("Discover & link apps", whose links are suggestions, not apps you use).
   function linkedApps() {
-    const start = findRow(['review your linked apps', 'your connections to third-party apps & services', 'your connections to third-party apps and services'], ['exact', 'starts']);
+    const start = findRow(['review your linked apps', 'your connections to third-party apps & services', 'your connections to third-party apps and services'], ['exact', 'starts']) ||
+      findRow(['linked apps'], ['exact']);
     if (!start) return [];
     const after = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     const end = [...document.querySelectorAll('h1,h2,h3,[role="heading"]')].find((h) => visible(h) && after(start, h) && !h.contains(start));
@@ -1567,7 +1673,412 @@
     return { status, detail: parts() };
   }
 
-  const CUSTOM = { adActivity, adCategories, sensitive, gmailSmart };
+  // ---------------------------------------------------------------------------
+  // Gmail security, removal tasks, location sharing, security review
+  // ---------------------------------------------------------------------------
+  const mainRoot = () => document.querySelector('[role="main"]') || document.body;
+  const enabled = (el) => !el.closest('[aria-disabled="true"],[disabled]');
+  // Addresses in the report and the log keep their first letter and their domain: a***@example.com.
+  const maskEmail = (text) => String(text || '').replace(/([\w.+-])[\w.+-]*@([\w-]+\.[\w.-]+)/g, '$1***@$2');
+  // What a step kept across a page reload of its own (Gmail's "Save Changes"), taken once.
+  const takeCarry = (id) => { const c = state.carry[id]; delete state.carry[id]; return c && typeof c === 'object' ? c : null; };
+  // A recommendation for the report, from what a step read. Kept with the run.
+  const recommend = (text) => { if (!state.recs.includes(text)) state.recs.push(text); };
+
+  // Gmail → Settings → a tab, and the section asked for in it.
+  async function gmailTab(tab, section) {
+    const want = '#settings/' + tab;
+    if (location.hash !== want) { location.hash = want; await settle(); }
+    return waitFor(() => findRow(section, ['exact', 'starts']), 15000, `Gmail’s “${tab}” settings`, 400).catch(() => null);
+  }
+  // A section of a Gmail settings tab: the table row its label starts.
+  function sectionBox(section) {
+    const label = findRow(section, ['exact', 'starts']);
+    if (!label) return null;
+    const row = label.closest('tr');
+    if (row) return row;
+    let box = label;
+    for (let p = label.parentElement, i = 0; p && p !== document.body && i < 4 && p.textContent.length < 3000; p = p.parentElement, i++) box = p;
+    return box;
+  }
+  // The input a label stands for: inside it, or named by its "for".
+  const inputOf = (el) => {
+    const label = el.closest('label');
+    if (label && label.htmlFor) return document.getElementById(label.htmlFor);
+    if (label) return label.querySelector('input,select');
+    return el.closest('tr,div') && el.closest('tr,div').querySelector('input[type="radio"],input[type="checkbox"]');
+  };
+  // The current state of a Gmail setting: { input, done } or null when not on the page.
+  function gmailRead(s) {
+    const box = sectionBox(s.section);
+    if (!box) return null;
+    if (s.type === 'select') {
+      const sel = [...box.querySelectorAll('select')].find(visible);
+      if (!sel) return null;
+      const opt = [...sel.options].find((o) => hit(norm(o.textContent), s.option, 'exact'));
+      if (!opt) return null;
+      return { input: sel, opt, done: sel.value === opt.value };
+    }
+    const label = visibleIn(findText(s.type === 'radio' ? s.option : s.row, { root: box, mode: s.type === 'radio' ? 'exact' : 'starts' }))[0];
+    const input = label && inputOf(label);
+    if (!input) return null;
+    return { input, done: s.type === 'radio' ? input.checked === true : input.checked === s.value };
+  }
+  // "Save Changes" at the bottom of the tab. Gmail may reload after it: what was done is kept for the
+  // step to report when it runs again after the reload.
+  async function gmailSave(id, detail) {
+    const btn = visibleIn(findText(['save changes'], { root: document.body, mode: 'exact' })).map(clickable).filter(enabled).pop();
+    if (!btn) throw new Error('changed, but found no “Save Changes” button: nothing was saved');
+    state.carry[id] = { detail };
+    await save();
+    act(btn, 'confirm with “Save Changes”');
+    await settle();
+    await sleep(2500);
+    delete state.carry[id];
+    await save();
+  }
+  async function gmailSetting(s) {
+    const carried = takeCarry(s.id);
+    if (!(await gmailTab(s.tab, s.section))) throw new RowMissing(`could not find “${s.title}”`);
+    const r = await waitFor(() => gmailRead(s), 8000, s.title, 400).catch(() => null);
+    if (!r) throw new RowMissing(`could not find “${s.done}” for ${s.title}`);
+    if (r.done) return carried ? { status: 'changed', detail: s.done } : { status: 'already', detail: s.done };
+    if (carried) {
+      const e = new Error('“Save Changes” was clicked and Gmail reloaded, but the setting shows unchanged');
+      e.seen = snapshot(new Map());
+      throw e;
+    }
+    if (state.opts.dryRun) throw new DryRun(`set “${s.done}”`);
+    if (s.type === 'select') {
+      log(`  → choose “${s.done}”`);
+      r.input.value = r.opt.value;
+      r.input.dispatchEvent(new Event('input', { bubbles: true }));
+      r.input.dispatchEvent(new Event('change', { bubbles: true }));
+    } else act(r.input, `${s.type === 'radio' ? 'select' : 'tick'} “${s.done === 'Hidden' ? s.row[0] : s.done}”`);
+    await settle();
+    await gmailSave(s.id, s.done);
+    await gmailTab(s.tab, s.section);
+    if (!(await waitFor(() => { const x = gmailRead(s); return x && x.done; }, 8000).catch(() => false))) {
+      const e = new Error('“Save Changes” was clicked, but the setting shows unchanged');
+      e.seen = snapshot(new Map());
+      throw e;
+    }
+    return { status: 'changed', detail: s.done };
+  }
+  // Clicks the confirmation a removal opens, if it opens one.
+  async function confirmRemoval(words) {
+    const layer = topLayer();
+    const ok = layer && visibleIn(findText(words, { root: layer, mode: 'exact' })).map(clickable).filter(enabled).pop();
+    if (ok) { removeAct(ok, words, `confirm with “${say(ok)}”`); await settle(); }
+    await dismiss();
+  }
+  const GMAIL_DELETE = ['delete', 'remove'];
+  const GMAIL_OK = ['ok', 'delete', 'remove', 'confirm', 'yes', 'proceed'];
+  // Gmail: every "delete" in a section (delegates, "Send mail as"). Your own address has none.
+  async function gmailRemove(s) {
+    if (!(await gmailTab(s.tab, s.section))) throw new RowMissing(`could not find “${s.title}”`);
+    const dels = () => { const box = sectionBox(s.section); return box ? visibleIn(findText(GMAIL_DELETE, { root: box, mode: 'exact' })).map(clickable).filter(enabled) : []; };
+    const nameOf = (b) => {
+      for (let p = b.parentElement, i = 0; p && i < 4; p = p.parentElement, i++) {
+        const m = p.textContent.match(/[\w.+-]+@[\w-]+\.[\w.-]+/);
+        if (m) return maskEmail(m[0]);
+      }
+      return 'one entry';
+    };
+    const first = dels();
+    if (!first.length) return { status: 'already', detail: s.what === 'delegate' ? 'no one else has access' : 'no other addresses' };
+    if (state.opts.dryRun) {
+      const names = first.map(nameOf);
+      for (const name of names) record({ task: 'gmail', name, result: 'would be removed (dry run)', action: 'none' });
+      return { status: 'dry', detail: `would remove ${names.length} ${s.what}${names.length > 1 ? (s.what.endsWith('s') ? 'es' : 's') : ''}: ${names.join(' · ')}` };
+    }
+    const removed = [];
+    for (let i = 0; i < 20; i++) {
+      check();
+      const list = dels();
+      if (!list.length) break;
+      const name = nameOf(list[0]);
+      removeAct(list[0], GMAIL_DELETE, `remove ${s.what} ${name}`);
+      await settle();
+      await confirmRemoval(GMAIL_OK);
+      if (!(await waitFor(() => dels().length < list.length, 6000).catch(() => false))) {
+        const e = new Error(`“delete” was clicked for ${name}, but it is still listed${removed.length ? ` (removed before it: ${removed.join(' · ')})` : ''}`);
+        e.seen = snapshot(new Map());
+        throw e;
+      }
+      removed.push(name);
+      record({ task: 'gmail', name, result: 'removed', action: `removed ${s.what}` });
+    }
+    return { status: 'changed', detail: `removed ${removed.length}: ${removed.join(' · ')}` };
+  }
+  // Gmail: forwarding addresses are removed from the address list ("Remove someone@example.com"), then OK.
+  async function gmailRemoveSelect(s) {
+    if (!(await gmailTab(s.tab, s.section))) throw new RowMissing(`could not find “${s.title}”`);
+    const sel = () => { const box = sectionBox(s.section); return box && [...box.querySelectorAll('select')].find((x) => visible(x) && [...x.options].some((o) => /^remove\b.*@/i.test(o.textContent.trim()))); };
+    const opts = () => { const x = sel(); return x ? [...x.options].filter((o) => /^remove\b.*@/i.test(o.textContent.trim())) : []; };
+    const nameOf = (o) => maskEmail(o.textContent.trim().replace(/^remove\s+/i, ''));
+    if (!opts().length) return { status: 'already', detail: 'no forwarding addresses' };
+    if (state.opts.dryRun) {
+      const names = opts().map(nameOf);
+      for (const name of names) record({ task: 'gmail', name, result: 'would be removed (dry run)', action: 'none' });
+      return { status: 'dry', detail: `would remove ${names.length} forwarding address${names.length > 1 ? 'es' : ''}: ${names.join(' · ')}` };
+    }
+    const removed = [];
+    for (let i = 0; i < 20; i++) {
+      check();
+      const list = opts();
+      if (!list.length) break;
+      const name = nameOf(list[0]);
+      log(`  → remove forwarding address ${name}`);
+      const x = sel();
+      x.value = list[0].value;
+      x.dispatchEvent(new Event('change', { bubbles: true }));
+      await settle();
+      await confirmRemoval(GMAIL_OK);
+      if (!(await waitFor(() => opts().length < list.length, 6000).catch(() => false))) {
+        const e = new Error(`“Remove” was chosen for ${name}, but it is still listed`);
+        e.seen = snapshot(new Map());
+        throw e;
+      }
+      removed.push(name);
+      record({ task: 'gmail', name, result: 'removed', action: 'removed forwarding address' });
+    }
+    return { status: 'changed', detail: `removed ${removed.length}: ${removed.join(' · ')}` };
+  }
+
+  // Every removal button the task allows on this page, each with its confirmation. Returns how many.
+  async function removeOnPage(cfg, name) {
+    let n = 0;
+    for (let i = 0; i < 6; i++) {
+      check();
+      const btn = visibleIn(findText(cfg.buttons, { root: mainRoot(), mode: 'exact' })).map(clickable)
+        .filter((b) => enabled(b) && !dialogs().some((d) => d.contains(b)))[0];
+      if (!btn) break;
+      removeAct(btn, cfg.buttons, `${say(btn)}: ${name}`);
+      await settle();
+      await confirmRemoval(cfg.confirm);
+      n++;
+    }
+    return n;
+  }
+  // Follows a link of the list. When it loads a new page, the run picks this step up again there.
+  async function follow(el, id) {
+    try {
+      const u = new URL(el.href);
+      if (u.pathname !== location.pathname || u.search !== location.search) { state.navFor = id; state.navAt = Date.now(); state.navKeep = true; await save(); }
+    } catch (e) { /* not a link */ }
+    click(el);
+    await settle();
+  }
+  async function backTo(url, id) {
+    if (location.href.split('#')[0] === url) return;
+    state.navFor = id; state.navAt = Date.now(); state.navKeep = true;
+    await save();
+    location.assign(url);
+    await new Promise(() => {}); // the page unloads
+  }
+  const progOf = (id) => state.prog[id] || (state.prog[id] = { removed: [], failed: [], current: '' });
+
+  // Linked apps: open each, remove every link with it, back to the list.
+  const linkedAppLinks = () => {
+    const names = new Set(linkedApps());
+    return [...document.querySelectorAll('a[href]')].filter((a) => visible(a) && names.has(firstText(a)));
+  };
+  async function unlinkApps() {
+    const cfg = LINKED, prog = progOf(cfg.id);
+    const listUrl = units[state.idx].url;
+    const NONE = ["you don't have any", 'no linked apps', 'no connections', "you haven't connected", "you haven't linked"];
+    const onList = () => !!findRow(['review your linked apps', 'your connections to third-party apps & services', 'your connections to third-party apps and services', 'linked apps'], ['exact']) &&
+      (linkedApps().length > 0 || findText(NONE, { mode: 'includes' }).some(visible));
+    await waitFor(() => onList() || findText(cfg.buttons, { mode: 'exact' }).some(visible), 10000).catch(() => null);
+    for (let round = 0; round < 80; round++) {
+      check();
+      if (onList()) {
+        const apps = linkedAppLinks().filter((a) => !prog.removed.includes(firstText(a)) && !prog.failed.includes(firstText(a)));
+        if (state.opts.dryRun) {
+          const names = [...new Set(apps.map(firstText))];
+          for (const name of names) record({ task: 'linked app', name, result: 'would be removed (dry run)', action: 'none' });
+          return names.length ? { status: 'dry', detail: `would remove ${names.length} linked app${names.length > 1 ? 's' : ''}: ${names.join(' · ')}` }
+            : { status: 'already', detail: 'no linked apps' };
+        }
+        if (!apps.length) break;
+        prog.current = firstText(apps[0]);
+        await save();
+        await follow(apps[0], cfg.id);
+        continue;
+      }
+      // An app's own page.
+      const name = prog.current || firstText(document.querySelector('h1') || mainRoot());
+      const n = await removeOnPage(cfg, name);
+      (n ? prog.removed : prog.failed).push(name);
+      record({ task: 'linked app', name, result: n ? 'removed' : 'could not be removed: no removal button found', action: n ? `${n} link${n > 1 ? 's' : ''} removed` : 'none' });
+      prog.current = '';
+      await save();
+      await backTo(listUrl, cfg.id);
+      await waitFor(onList, 10000).catch(() => null);
+    }
+    if (!prog.removed.length && !prog.failed.length) return { status: 'already', detail: 'no linked apps' };
+    const detail = `${prog.removed.length} removed${prog.removed.length ? ` (${prog.removed.join(' · ')})` : ''}${prog.failed.length ? `; could not be removed: ${prog.failed.join(' · ')}` : ''}`;
+    return { status: prog.failed.length ? 'manual' : 'changed', detail };
+  }
+
+  // Your devices: every device and session but this one. Nothing is signed out when the page does not
+  // say which one this is.
+  async function signOutDevices() {
+    const cfg = DEVICES, prog = progOf(cfg.id);
+    const listUrl = units[state.idx].url;
+    const listPath = new URL(listUrl).pathname;
+    const isCurrent = (el) => hit(norm(el.textContent), cfg.current, 'includes');
+    const entries = () => [...mainRoot().querySelectorAll('a[href]')].filter((a) => {
+      if (!visible(a)) return false;
+      try { const u = new URL(a.href); return u.hostname === location.hostname && u.pathname.startsWith(listPath + '/') && u.pathname !== listPath; } catch (e) { return false; }
+    });
+    const holder = (a) => a.closest('li,[role="listitem"]') || a;
+    const onList = () => location.pathname.replace(/\/+$/, '') === listPath;
+    await waitFor(() => !onList() || entries().length || findRow(['your devices', 'where you’re signed in', "where you're signed in"]), 10000).catch(() => null);
+    for (let round = 0; round < 60; round++) {
+      check();
+      if (onList()) {
+        const all = entries();
+        if (!all.some((a) => isCurrent(holder(a)) || isCurrent(a))) {
+          const e = new Error('the page does not show which device is this one: nothing was signed out');
+          e.seen = snapshot(new Map());
+          throw e;
+        }
+        const others = all.filter((a) => !isCurrent(holder(a)) && !isCurrent(a) && !/signed out/.test(norm(holder(a).textContent)))
+          .filter((a) => !prog.removed.includes(firstText(a)) && !prog.failed.includes(firstText(a)));
+        if (state.opts.dryRun) {
+          const names = [...new Set(others.map(firstText))];
+          for (const name of names) record({ task: 'device', name, result: 'would be signed out (dry run)', action: 'none' });
+          return names.length ? { status: 'dry', detail: `would sign out ${names.length}: ${names.join(' · ')}` } : { status: 'already', detail: 'signed in on this device only' };
+        }
+        if (!others.length) break;
+        prog.current = firstText(others[0]);
+        await save();
+        await follow(others[0], cfg.id);
+        continue;
+      }
+      const name = prog.current || firstText(document.querySelector('h1') || mainRoot());
+      if (isCurrent(mainRoot())) { prog.failed.push(name); record({ task: 'device', name, result: 'this device: kept', action: 'none' }); }
+      else {
+        const n = await removeOnPage(cfg, name);
+        (n ? prog.removed : prog.failed).push(name);
+        record({ task: 'device', name, result: n ? 'signed out' : 'could not be signed out: no “Sign out” button', action: n ? 'signed out' : 'none' });
+      }
+      prog.current = '';
+      await save();
+      await backTo(listUrl, cfg.id);
+      await waitFor(() => entries().length, 10000).catch(() => null);
+    }
+    const kept = prog.failed.length;
+    if (!prog.removed.length && !kept) return { status: 'already', detail: 'signed in on this device only' };
+    return { status: 'changed', detail: `${prog.removed.length} signed out${prog.removed.length ? ` (${prog.removed.join(' · ')})` : ''}${kept ? `; not signed out: ${prog.failed.join(' · ')}` : ''}` };
+  }
+
+  // Payment methods: "Remove" next to each card, then the confirmation.
+  async function removePayments() {
+    const cfg = PAYMENTS;
+    const NONE = ['no payment methods', "you don't have any payment methods", 'add a payment method'];
+    const buttons = () => visibleIn(findText(cfg.buttons, { root: mainRoot(), mode: 'exact' })).map(clickable).filter((b) => enabled(b) && !dialogs().some((d) => d.contains(b)));
+    const nameOf = (b) => { for (let p = b.parentElement, i = 0; p && i < 5; p = p.parentElement, i++) { const t2 = clip(p.textContent, 200); if (/\d{4}|visa|mastercard|amex|american express|discover|paypal|bank/i.test(t2)) return clip(t2.replace(/\bremove\b/ig, ''), 60); } return 'a payment method'; };
+    await waitFor(() => buttons().length || findText(NONE, { mode: 'includes' }).some(visible), 12000).catch(() => null);
+    if (!buttons().length) {
+      if (findText(NONE, { mode: 'includes' }).some(visible)) return { status: 'already', detail: 'no payment methods saved' };
+      throw new RowMissing('found no payment methods with a “Remove” button (the list may be in a frame this script cannot reach)');
+    }
+    if (state.opts.dryRun) {
+      const names = buttons().map(nameOf);
+      for (const name of names) record({ task: 'payment method', name, result: 'would be removed (dry run)', action: 'none' });
+      return { status: 'dry', detail: `would remove ${names.length}: ${names.join(' · ')}` };
+    }
+    const removed = [], kept = [];
+    for (let i = 0; i < 20; i++) {
+      check();
+      const list = buttons().filter((b) => !kept.includes(nameOf(b)));
+      if (!list.length) break;
+      const name = nameOf(list[0]);
+      removeAct(list[0], cfg.buttons, `remove ${name}`);
+      await settle();
+      await confirmRemoval(cfg.confirm);
+      const gone = await waitFor(() => buttons().length < list.length + kept.length, 6000).catch(() => false);
+      (gone ? removed : kept).push(name);
+      record({ task: 'payment method', name, result: gone ? 'removed' : 'still listed: it may pay for a subscription', action: gone ? 'removed' : 'none' });
+    }
+    return { status: kept.length ? 'manual' : 'changed', detail: `${removed.length} removed${removed.length ? ` (${removed.join(' · ')})` : ''}${kept.length ? `; still listed: ${kept.join(' · ')}` : ''}` };
+  }
+
+  // Location sharing: "Stop" next to each person. Stopping deletes nothing.
+  async function stopSharing() {
+    const STOP = ['stop', 'stop sharing'];
+    const NOT = ['not sharing', "isn't sharing", "you're not sharing", 'no one can see your location'];
+    const buttons = () => visibleIn(findText(STOP, { root: mainRoot(), mode: 'exact' })).map(clickable).filter((b) => enabled(b) && !dialogs().some((d) => d.contains(b)));
+    await waitFor(() => buttons().length || findText(NOT, { mode: 'includes' }).some(visible), 8000).catch(() => null);
+    if (!buttons().length) {
+      if (findText(NOT, { mode: 'includes' }).some(visible)) return { status: 'already', detail: 'you share your location with no one' };
+      throw new RowMissing('found no location sharing to stop');
+    }
+    const names = [];
+    for (let i = 0; i < 20; i++) {
+      const list = buttons();
+      if (!list.length) break;
+      const who = clip(firstText(list[0].closest('li,[role="listitem"],tr') || list[0].parentElement), 60);
+      act(list[0], `stop sharing your location with ${who}`);
+      await settle();
+      await confirmIf([...STOP, ...t('confirm')]);
+      if (!(await waitFor(() => buttons().length < list.length, 6000).catch(() => false))) throw new Error(`“Stop” was clicked for ${who}, but the sharing is still listed`);
+      names.push(who);
+    }
+    return { status: 'changed', detail: `stopped sharing with ${names.length}: ${names.join(' · ')}` };
+  }
+
+  // Security & sign-in, read only. Each finding that can be improved becomes a recommendation.
+  function rowText(needles) {
+    const label = findRow(needles, ['exact', 'starts']);
+    if (!label) return null;
+    let text = norm(label.textContent);
+    for (let p = label.parentElement, i = 0; p && i < 4 && p.textContent.length < 300; p = p.parentElement, i++) text = norm(p.textContent);
+    return text;
+  }
+  async function securitySignin() {
+    await waitFor(() => findRow(['2-step verification', 'how you sign in to google'], ['exact', 'starts']), 12000).catch(() => null);
+    const found = [], better = [];
+    const tsv = rowText(['2-step verification']);
+    if (tsv === null) throw new RowMissing('could not find “2-Step Verification”');
+    if (/\boff\b|turn on|not on/.test(tsv)) { found.push('2-Step Verification: off'); better.push('Turn on 2-Step Verification, with a passkey or the Google prompt on your phone rather than text messages.'); }
+    else if (/\bon\b|since/.test(tsv)) found.push('2-Step Verification: on');
+    const pk = rowText(['passkeys and security keys', 'passkeys']);
+    if (pk !== null) {
+      if (/start using passkeys|create a passkey|\b0 passkeys|no passkeys|use passkeys/.test(pk)) { found.push('passkeys: none'); better.push('Create a passkey: it signs you in with your phone or computer’s screen lock and cannot be phished.'); }
+      else found.push('passkeys: set');
+    }
+    const phone = rowText(['recovery phone']);
+    if (phone !== null) {
+      if (/\badd\b/.test(phone)) { found.push('recovery phone: none'); better.push('Add a recovery phone, so you can get back into your account if you lose your password.'); }
+      else found.push('recovery phone: set');
+    }
+    const mail = rowText(['recovery email']);
+    if (mail !== null) {
+      if (/\badd\b/.test(mail)) { found.push('recovery email: none'); better.push('Add a recovery email at another provider.'); }
+      else found.push('recovery email: set');
+    }
+    for (const b of better) recommend(b);
+    return { status: better.length ? 'manual' : 'already', detail: `${found.join(' · ')}${better.length ? '. See the recommendations' : ''}` };
+  }
+  async function securityCheckup() {
+    const ACT = ['recommended actions', 'you have security tips', 'security issues found', 'recommended action'];
+    const OK = ['no issues found', 'your account is protected', 'no recommended actions', 'protected'];
+    await waitFor(() => findText([...ACT, ...OK], { mode: 'includes' }).some(visible), 12000).catch(() => null);
+    if (findText(ACT, { mode: 'includes' }).some(visible)) {
+      const heads = [...mainRoot().querySelectorAll('h2,h3,[role="heading"]')].filter(visible).map((h2) => clip(h2.textContent, 60))
+        .filter((x) => x && !hit(norm(x), [...ACT, 'security checkup'], 'includes')).slice(0, 8);
+      recommend(`Open Security Checkup and follow its recommended actions${heads.length ? ` (${heads.join(' · ')})` : ''}.`);
+      return { status: 'manual', detail: `Google recommends actions${heads.length ? `: ${heads.join(' · ')}` : ''}` };
+    }
+    if (findText(OK, { mode: 'includes' }).some(visible)) return { status: 'already', detail: 'no recommended actions' };
+    throw new RowMissing('could not read Security Checkup');
+  }
+
+  const CUSTOM = { adActivity, adCategories, sensitive, gmailSmart, stopSharing, securitySignin, securityCheckup };
 
   function buildUnits(o) {
     const units = [];
@@ -1590,8 +2101,18 @@
     }
     if (on('gmail')) units.push(setting(GMAIL));
     if (on('faces')) units.push(setting(FACES));
-    if (on('connections')) units.push({ id: 'connections', title: 'Apps with access to your account', url: ACC + '/connections',
+    if (on('connections') && !on('unlink')) units.push({ id: 'connections', title: 'Apps with access to your account', url: ACC + '/connections',
       manual: 'Google Account → Security → Your connections to third-party apps & services: open an app you no longer use → Remove access (or Delete link / Stop using Sign in with Google).', run: connections });
+    const remover = (cfg, run) => ({ id: cfg.id, title: cfg.title, ...where(cfg.id, cfg.urls), manual: cfg.manual, removes: true, run });
+    if (on('unlink')) units.push(remover(LINKED, unlinkApps));
+    if (on('devices')) units.push(remover(DEVICES, signOutDevices));
+    if (on('payments')) units.push(remover(PAYMENTS, removePayments));
+    if (on('gmailsec')) {
+      for (const s of GMAIL_SEC) units.push({ id: s.id, title: s.title, url: GMAIL_BASE + '#settings/' + s.tab, manual: s.manual,
+        run: () => (s.type === 'remove' ? gmailRemove(s) : s.type === 'removeSelect' ? gmailRemoveSelect(s) : gmailSetting(s)) });
+      units.push({ ...GMAIL_ADDONS, byHand: true });
+    }
+    if (on('security')) for (const s of SECURITY) units.push({ id: s.id, title: s.title, url: s.url, manual: s.manual, run: () => CUSTOM[s.custom](s) });
     if (o.level !== 'default') {
       for (const s of PRIVACY) if (s[o.level] !== undefined) {
         units.push({ ...setting(s, s[o.level]), manual: s.kind === 'history'
@@ -1604,7 +2125,8 @@
     // The menu section a step belongs to, for the "last run" notes.
     for (const u of units) {
       u.task = u.id === 'ads_personalized' ? 'adsoff' : u.id.startsWith('ad_') ? 'adlimits' : u.id.startsWith('ai_') ? 'ai'
-        : ['topics', 'connections'].includes(u.id) ? u.id : u.id === GMAIL.id ? 'gmail' : u.id === FACES.id && on('faces') ? 'faces' : 'privacy';
+        : ['topics', 'connections', 'unlink', 'devices', 'payments'].includes(u.id) ? u.id : u.id === GMAIL.id ? 'gmail'
+          : u.id.startsWith('gmailsec_') ? 'gmailsec' : u.id.startsWith('security_') ? 'security' : u.id === FACES.id && on('faces') ? 'faces' : 'privacy';
     }
     return units;
   }
@@ -1757,7 +2279,7 @@
       alert('google-ad-disable: sign in to your Google Account first, then start again.');
       return;
     }
-    state = upgrade({ v: 2, running: true, opts, idx: 0, navFor: null, navAt: 0, alias: {}, renav: {}, results: [], log: [],
+    state = upgrade({ v: 2, running: true, startedAt: Date.now(), opts, idx: 0, navFor: null, navAt: 0, alias: {}, renav: {}, results: [], log: [],
       runId: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}` });
     markTab();
     prefs = opts;
@@ -1776,6 +2298,8 @@
     st.renavAt = st.renavAt || {};
     st.reloads = st.reloads || {};
     st.carry = st.carry || {};
+    st.prog = st.prog || {};
+    st.recs = st.recs || [];
     st.timing = st.timing || { unitMs: 0, units: 0, adv: {} };
     st.records = st.records || [];
     return st;
@@ -1820,8 +2344,46 @@
     info: { icon: 'ℹ️', text: 'Nothing to do' },
   };
 
+  // A short account of the run: what it looked at, what it changed, what is left.
+  function summaryLines() {
+    const rs = state.results, n = (st) => rs.filter((r) => r.status === st).length;
+    const titles = (pick) => rs.filter(pick).map((r) => r.title);
+    const lines = [state.opts.dryRun
+      ? `${rs.length} steps looked at (dry run): ${n('dry')} would change, ${n('already')} already set, ${n('info')} nothing to do, ${n('manual')} need a manual check.`
+      : `${rs.length} steps looked at: ${n('changed')} changed, ${n('already')} already set, ${n('info')} nothing to do, ${n('manual')} need a manual check.`];
+    const changed = titles((r) => r.status === (state.opts.dryRun ? 'dry' : 'changed'));
+    if (changed.length) lines.push(`${state.opts.dryRun ? 'Would change' : 'Changed'}: ${changed.join(' · ')}.`);
+    const failed = titles((r) => r.status === 'manual' && r.detail !== 'can only be done by hand' && !/^security_/.test(r.id) && r.id !== 'connections');
+    if (failed.length) lines.push(`Could not be completed, check by hand: ${failed.join(' · ')}.`);
+    const byHand = titles((r) => r.detail === 'can only be done by hand');
+    if (byHand.length) lines.push(`Left for you to do by hand: ${byHand.join(' · ')}.`);
+    const removed = (state.records || []).filter((r) => /^(removed|signed out)/.test(r.result)).length;
+    if (removed) lines.push(`Removed or signed out: ${removed} (listed in the table).`);
+    if (rs.some((r) => r.limited)) lines.push('Google showed error pages during the run: wait a while before running again.');
+    if (state.startedAt) {
+      const s2 = Math.max(0, Math.round((Date.now() - state.startedAt) / 1000));
+      lines.push(`Took ${s2 >= 60 ? `${Math.floor(s2 / 60)} min ${s2 % 60} s` : `${s2} s`}.`);
+    }
+    return lines;
+  }
+
+  // What would make the account more private and more secure, from what the run saw.
+  function recommendations() {
+    const recs = [...state.recs];
+    const done = (id) => state.results.find((r) => r.id === id);
+    const apps = done('connections');
+    if (apps && apps.status === 'manual') recs.push('Review the apps linked to your account and remove the ones you no longer use, or tick “Remove all linked apps”.');
+    if (!state.opts.tasks.includes('security')) recs.push('Tick “Review security & sign-in” for 2-Step Verification, passkey and recovery checks.');
+    if (state.opts.level !== 'max') recs.push('Choose the Max level to turn your activity histories off and secure Gmail’s settings.');
+    if (!state.opts.tasks.includes('devices')) recs.push('Check Google Account → Your devices for sessions you do not recognize, or tick “Sign out of all other devices”.');
+    if (state.results.some((r) => r.id === 'chrome_cookies')) recs.push('Block third-party cookies in Chrome (chrome://settings/cookies).');
+    recs.push('Run this again every few months: Google adds settings, and some come back on after updates.');
+    return [...new Set(recs)];
+  }
+
   function reportText() {
-    const lines = [`google-ad-disable ${VERSION} report${state.opts.dryRun ? ' (dry run)' : ''}`, ''];
+    const lines = [`google-ad-disable ${VERSION} report${state.opts.dryRun ? ' (dry run)' : ''}`, '', 'Summary', ...summaryLines().map((x) => `- ${x}`), '',
+      'Recommendations', ...recommendations().map((x) => `- ${x}`), '', 'Steps'];
     for (const r of state.results) {
       lines.push(`${STATUS[r.status].icon} ${r.title}: ${STATUS[r.status].text}${r.detail ? ' (' + r.detail + ')' : ''}`);
       if (r.status === 'manual') lines.push(`     ${r.manual} ${r.url}`);
@@ -2092,7 +2654,9 @@
       const taskBoxes = TASKS.map((task) => {
         const input = h('input', { type: 'checkbox', name: 'task', value: task.id,
           checked: saved ? saved.tasks.includes(task.id) : task.on });
-        return h('label', { class: 'opt' }, input, h('span', null, task.label), h('em', null, task.hint + (task.heavy ? HEAVY : '')),
+        return h('label', { class: 'opt' }, input, h('span', null, task.label),
+          task.removes ? h('em', { class: 'warn' }, 'Removes things, and cannot be undone from here. Do a dry run first.') : null,
+          h('em', null, task.hint + (task.heavy ? HEAVY : '')),
           h('em', { class: 'last', 'data-last': task.id }));
       });
       // When this browser last ran the script, and how each section went then.
@@ -2118,7 +2682,11 @@
       showHistory();
       const level = saved ? saved.level : 'default';
       const levelBoxes = LEVELS.map((lv) => h('label', { class: 'opt' },
-        h('input', { type: 'radio', name: 'level', value: lv.id, checked: lv.id === level }),
+        h('input', { type: 'radio', name: 'level', value: lv.id, checked: lv.id === level, onchange: () => {
+          // Max includes securing Gmail's settings: its box is ticked, and can be unticked again.
+          const box = body.querySelector('input[name="task"][value="gmailsec"]');
+          if (lv.id === 'max' && box) box.checked = true;
+        } }),
         h('span', null, lv.label), h('em', null, lv.hint)));
       const speed = h('select', { name: 'speed' },
         [['600', 'Fast'], ['1500', 'Normal'], ['3000', 'Slow']].map(([v, name]) =>
@@ -2216,9 +2784,9 @@
     }
 
     // One line of the table: the topic, brand or app, and what happened.
-    const mark = (r) => (/failed|could not/.test(r.result) ? '⚠️' : /^would/.test(r.result) ? '👁' : /^skipped/.test(r.result) ? '⏭'
-      : /^set to/.test(r.result) ? '✅' : /has access/.test(r.result) ? '🔑' : '☑️');
-    const KIND = { topic: 'Topic', brand: 'Brand', connection: 'App' };
+    const mark = (r) => (/failed|could not|still listed/.test(r.result) ? '⚠️' : /^would/.test(r.result) ? '👁' : /^skipped/.test(r.result) ? '⏭'
+      : /^(set to|removed|signed out)/.test(r.result) ? '✅' : /has access/.test(r.result) ? '🔑' : '☑️');
+    const KIND = { topic: 'Topic', brand: 'Brand', connection: 'App', 'linked app': 'App', device: 'Device', 'payment method': 'Payment', gmail: 'Gmail' };
     const advRow = (r) => h('tr', { title: r.error || '' }, h('td', null, r.name), h('td', null, KIND[r.task] || ''),
       h('td', null, `${mark(r)} ${r.result}${r.remembered && !/^skipped/.test(r.result) ? ' · remembered' : ''}`));
     const advHead = (what = 'Name') => h('thead', null, h('tr', null, h('th', null, what), h('th', null, 'Kind'), h('th', null, 'Result')));
@@ -2303,6 +2871,11 @@
           : `${count('changed')} changed, ${count('already')} already set, ${count('manual')} need a manual check`),
         h('div', { class: 'sub' }, 'Google can ask you to verify it’s you or change its pages, so spot-check the changed settings.'),
         askToSave(),
+        h('h3', null, 'Summary'),
+        h('ul', { id: 'runsummary' }, summaryLines().map((x) => h('li', null, x))),
+        h('h3', null, 'Recommendations'),
+        h('ul', { id: 'recs' }, recommendations().map((x) => h('li', null, x))),
+        h('h3', null, 'Steps'),
         h('ul', null, items),
         details,
         h('div', { class: 'btns' }, copyButton('copyreport', 'Copy report', reportText), logButtons(),
