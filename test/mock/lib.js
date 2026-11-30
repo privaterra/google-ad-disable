@@ -142,5 +142,9 @@
     draw();
   }
 
-  window.mock = { el, span, rec, main, flags, store, button, dialog, closeAll, menu, switchEl, confirm, gotIt, historyPage, visibilityPage };
+  // Linked apps (id, name, its removal button) and devices (id, name, is this one).
+  const linkedApps = [['a1', 'Spotify', 'Remove access'], ['a2', 'Strava', 'Stop using Sign in with Google']];
+  const devices = [['d1', 'MacBook Pro', true], ['d2', 'Pixel 9', false], ['d3', 'Windows PC', false]];
+
+  window.mock = { el, span, rec, main, flags, store, button, dialog, closeAll, menu, switchEl, confirm, gotIt, historyPage, visibilityPage, linkedApps, devices };
 })();

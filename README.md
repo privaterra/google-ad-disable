@@ -16,7 +16,7 @@ You pick what to run from a menu, press **Start**, and get a report at the end.
 
 <img src="store/screenshot-1-menu.png" alt="The google-ad-disable menu" width="640">
 
-The script only clicks controls on Google's own settings pages, the same ones you would click by hand: the four Google Account settings sites (`myadcenter`, `adssettings`, `myactivity` and `myaccount` on `google.com`), and on four other services only their settings pages: Gmail (`mail.google.com/mail/u/…`, where the settings are part of the inbox page), Google Photos settings (`photos.google.com/settings`), YouTube's privacy settings (`www.youtube.com/account_privacy`) and Search personalization (`www.google.com/search-personalization`). It **never deletes anything** of yours, with one exception you have to tick yourself (face groups, below): where Google offers "Turn off" and "Turn off and delete activity", it only ever takes "Turn off". It has no server and sends nothing anywhere: see the [privacy policy](PRIVACY.md).
+The script only clicks controls on Google's own settings pages, the same ones you would click by hand: the four Google Account settings sites (`myadcenter`, `adssettings`, `myactivity` and `myaccount` on `google.com`), and on four other services only their settings pages: Gmail (`mail.google.com/mail/u/…`, where the settings are part of the inbox page), Google Photos settings (`photos.google.com/settings`), YouTube's privacy settings (`www.youtube.com/account_privacy`) and Search personalization (`www.google.com/search-personalization`). For the removal tasks it also runs on Google Pay's payment methods page (`pay.google.com/gp/w/home/paymentmethods`). It **never deletes your history**: where Google offers "Turn off" and "Turn off and delete activity", it only ever takes "Turn off". It removes things only in the tasks marked as removals below, and only when you tick them. It has no server and sends nothing anywhere: see the [privacy policy](PRIVACY.md).
 
 It is the sister project of [fb-ad-disable](https://github.com/privaterra/fb-ad-disable), which does the same for Facebook, and shares its engine. See [How Google differs from Facebook](#how-google-differs-from-facebook).
 
@@ -56,6 +56,11 @@ A full run moves between Google's settings sites, and Gmail, Photos, YouTube and
 | **Turn off Gmail smart features** | off | Gmail → Settings → General: both Google Workspace smart features off (Save), then "Turn on smart features in Gmail, Chat, and Meet" unticked → **Turn off and reload**. Google stops using your email, chats and calls to personalize Gmail and its other products, and Personal Intelligence in Gemini and Search goes off with them. Also gone: inbox tabs (Promotions, Social…), Smart Compose, smart replies, package tracking, trip and bill cards. For the first account signed in in the browser (`/mail/u/0`). |
 | **Turn off face groups in Google Photos** | off | Photos → Settings → Group similar faces → Show more → **Face Groups** off → **Turn off**. Google then **deletes** your face groups, its face models and the names you gave them (your photos stay). The only task that makes Google delete something you made, so it only runs when you tick it; at level Max it is otherwise listed for you to decide. |
 | **List apps with access to your account** | on | Reads the third-party apps and services connected to your account and lists them in the report and its CSV. Changes nothing. |
+| **Secure Gmail's settings** | off; ticked when you choose Max | Gmail → Settings: removes the people you granted access to your account (delegates), every "Send mail as" address but yours and every forwarding address; disables forwarding and POP download; turns Chat off and hides Meet; turns the vacation responder off; sets Gmail's language to English (US). Lists the add-ons to uninstall by hand. IMAP cannot be turned off since January 2025. |
+| **Review security & sign-in** | on | Reads Security & sign-in (2-Step Verification, passkeys, recovery phone and email) and Security Checkup. Changes nothing; what to improve goes into the report's recommendations. |
+| **Remove all linked apps** *(removal)* | off | Linked apps: for each app, "Remove access", "Delete link" or "Stop using Sign in with Google", then Confirm. You sign in to those apps again; their data on the apps' side is not deleted. |
+| **Sign out of all other devices** *(removal)* | off | Your devices: signs out every device and session but this one. If the page does not say which one is this device, nothing is signed out. |
+| **Remove all payment methods** *(removal)* | off | Google Pay → Payment methods: "Remove" for each card. A card that pays for a subscription stays and is reported. |
 
 ### Activity and account privacy level
 
@@ -63,7 +68,7 @@ A full run moves between Google's settings sites, and Gmail, Photos, YouTube and
 | --- | --- | --- | --- |
 | Web & App Activity | unchanged | auto-delete after 3 months | auto-delete after 3 months, then **off** |
 | Search history (new in 2026; on accounts that have it) | unchanged | auto-delete after 3 months | auto-delete after 3 months, then **off** |
-| YouTube History | unchanged | auto-delete after 3 months | auto-delete after 3 months, then **off** |
+| YouTube History | unchanged | auto-delete after 3 months | auto-delete after 3 months, then the videos you watch and your YouTube searches **off**, then the history **off** |
 | Timeline (Location History) | unchanged | unchanged | **off** |
 | Contact info saved from interactions | unchanged | off | off |
 | People can find you by your phone number | unchanged | off | off |
@@ -71,11 +76,14 @@ A full run moves between Google's settings sites, and Gmail, Photos, YouTube and
 | YouTube: keep all my saved playlists private (where YouTube still shows it) | unchanged | on | on |
 | About me: who can see your birthday, and your gender | unchanged | Only you | Only you |
 | Personalized Recommendations in Search services | unchanged | unchanged | **off** |
-| Listed for you to do by hand | none | Chrome third-party cookies, About me's other details (work, education, places, contact info) | the Moderate ones, and profile discovery, My Activity verification, Google Photos face groups (unless its task is ticked) |
+| Location sharing with other people | unchanged | unchanged | **stopped** |
+| Secure Gmail's settings (the task above) | not ticked | not ticked | **ticked** (you can untick it) |
+| Listed for you to do by hand | none | Chrome third-party cookies, About me's other details (work, education, places, contact info) | the Moderate ones, and profile discovery, My Activity verification, Results about you, Google Photos face groups (unless its task is ticked) |
 
 Rules the script keeps:
 
-- **Never deletes.** "Turn off" pauses a history and keeps what is saved. A click on anything labelled delete, remove, clear or erase is refused by the script itself, whatever page it is on.
+- **Never deletes your history.** "Turn off" pauses a history and keeps what is saved. A click on anything labelled delete, remove, clear or erase is refused by the script itself, whatever page it is on.
+- **Removes only what you ticked.** The removal tasks (linked apps, devices, payment methods), "Secure Gmail's settings" and face groups are the only steps that remove anything. Each clicks only a button whose whole name is the removal it makes ("Remove access", "Sign out", "Remove", Gmail's "delete"), then the confirmation, and never one that deletes activity, history or data. Run a dry run first: it lists everything that would go.
 - **Never loosens.** An auto-delete period that is already 3 months stays; a history that is already off stays off; nothing that shares more is ever turned on (the only switches it turns on are YouTube's "keep private" ones), and "Anyone" is never chosen.
 - **Never guesses.** A switch whose meaning it cannot read, or a page that does not show whether a setting is on, is left alone and reported.
 
@@ -97,11 +105,18 @@ Dry run, remember and skip processed topics and brands, keep the full log, and s
 | Phone number used for ads | `myaccount.google.com/phone` → your number | Switches off "Better ads & Google services". |
 | Topics and brands | `myadcenter.google.com/customize` → Topics, Brands | "Fewer ads" (−) on each; "More ads" (+) is never touched. |
 | Gemini Apps: History | `myactivity.google.com/product/gemini` | **On** → **Turn off**. |
-| Apps with access to your account | `myaccount.google.com/connections` | Lists them. Never clicks "Remove access". |
+| Apps with access to your account | `myaccount.google.com/connections` | Lists them. Never clicks "Remove access" (that is the "Remove all linked apps" task). |
+| Linked apps (removal) | `myaccount.google.com/linkedapps` | Each app's page → "Remove access" / "Delete link" / "Stop using Sign in with Google" → Confirm, back to the list. Carries on across the page loads. |
+| Other devices (removal) | `myaccount.google.com/device-activity` | Each device but the one marked "This device" → Sign out → confirm. |
+| Payment methods (removal) | `pay.google.com/gp/w/home/paymentmethods` | "Remove" next to each card → confirm. If the list is in a frame the script cannot reach, the step says so. |
+| Gmail security | `mail.google.com/mail/u/0/#settings/accounts`, `/fwdandpop`, `/chat`, `/general` | Removals ("delete", "Remove …" → OK) apply at once; every other change is saved with **Save Changes**, and the step carries on if Gmail reloads. |
+| Security review | `myaccount.google.com/security`, `/security-checkup` | Reads only. |
+| Location sharing (Max) | `myaccount.google.com/locationsharing` | "Stop" next to each person. |
 | Auto-delete (Moderate, Max) | each history's page on `myactivity.google.com` | **Auto-delete** → "Auto-delete activity older than" **3 months** → Next → Confirm. |
 | History off (Max) | same pages | **On** → **Turn off** (or **Pause**) → confirm. Never "Turn off and delete activity". |
 | Gmail smart features | `mail.google.com/mail/u/0/#settings/general` | Manage Workspace smart feature settings → both switches off → Save; then untick "Turn on smart features in Gmail, Chat, and Meet" → **Turn off and reload**. The step carries on after Gmail reloads. |
 | Face groups | `photos.google.com/settings` | Group similar faces → Show more → Face Groups off → **Turn off**. |
+| YouTube History subsettings (Max) | `myactivity.google.com/product/youtube/controls` | Unticks "Include the YouTube videos you watch" and "Include your searches on YouTube", then confirms. |
 | YouTube privacy (Moderate, Max) | `www.youtube.com/account_privacy` | Switches on "Keep all my subscriptions private" and, where shown, "Keep all my saved playlists private". Saved as switched. |
 | About me (Moderate, Max) | `myaccount.google.com/birthday`, `/gender` | "Choose who can see your …" → **Only you**, then Save if the page has one. |
 | Search personalization (Max) | `www.google.com/search-personalization` (or `myactivity.google.com/search-personalization` on accounts not moved yet) | Switches off "Personalized Recommendations in Search services". Nothing is deleted. |
@@ -128,7 +143,7 @@ The two projects share the engine (menu, run that survives page loads, dry run, 
 
 - **It does not reduce the number of ads.** It changes what they are based on.
 - **Chrome's own settings** (`chrome://settings`), such as blocking third-party cookies, cannot be opened or changed by a web page or by this script. The report lists them for you. Chrome's Privacy Sandbox ad features (Ad topics, Site-suggested ads, Ad measurement) have been deprecated and removed from Chrome, so there is nothing left to switch off there.
-- **Other Google services** are only touched on their settings pages: Gmail (its settings are part of the inbox page, so the extension is loaded on Gmail, where it stays idle and never reads your mail), Photos settings, YouTube's privacy page and Search personalization. Chrome shows these sites in the extension's permissions. YouTube, Search and the rest of Google are not touched otherwise.
+- **Other Google services** are only touched on their settings pages: Gmail (its settings are part of the inbox page, so the extension is loaded on Gmail, where it stays idle and never reads your mail), Photos settings, YouTube's privacy page, Search personalization and Google Pay's payment methods. Chrome shows these sites in the extension's permissions. YouTube, Search and the rest of Google are not touched otherwise.
 - **About me** has its own visibility page only for birthday and gender; work, education, places lived and contact info are listed for you to set by hand.
 - **Partner-site ads are per browser.** That setting has to be changed in every browser you use.
 - **Google Workspace (work or school) accounts** and accounts of people under 18 do not have some of these settings; those steps say "Nothing to do".
@@ -136,7 +151,7 @@ The two projects share the engine (menu, run that survives page loads, dry run, 
 
 ## How well tested is it
 
-- The engine and every step are covered by automated tests that drive the real script in Chromium against mock Google pages: `npm test`. They include: a full Max run across the four sites; Gmail, Photos, YouTube, Search and About me, with Gmail's reload in the middle of the step and a dry run of them; a dry run that changes nothing; personalized ads already off; topics and brands with a second run that skips all of them; a menu that only offers "Turn off and delete activity" (the step is left for you, nothing is clicked); a setting missing from the account; console mode across sites; the Chrome extension; hostile backup files; and CSV formula injection.
+- The engine and every step are covered by automated tests that drive the real script in Chromium against mock Google pages: `npm test`. They include: a full Max run across the four sites; Secure Gmail's settings across Gmail's reloads, and a second run that finds it done; the removal tasks in a dry run and for real, never this device, never "Delete all your data", and nothing signed out when the page does not show which device is this one; the security review and the report's summary and recommendations; Gmail, Photos, YouTube, Search and About me, with Gmail's reload in the middle of the step and a dry run of them; a dry run that changes nothing; personalized ads already off; topics and brands with a second run that skips all of them; a menu that only offers "Turn off and delete activity" (the step is left for you, nothing is clicked); a setting missing from the account; console mode across sites; the Chrome extension; hostile backup files; and CSV formula injection.
 - The mock pages are built from Google's help pages and recent reporting, as of November 2026: Gmail's smart features and "Turn off and reload", Photos' Face Groups behind "Show more", YouTube's toggle buttons, "Personalized Recommendations in Search services", "Choose who can see your birthday"; My Ad Center's three sections, the partner ad settings, the Search history settings that left Web & App Activity in mid-2026, Gemini's "History" (formerly "Gemini Apps Activity"), and the "Turn off" / "Turn off and delete" choice of every history setting. Nothing in them was seen on a signed-in page.
 - **One live dry run so far** (November 2026, on an account with personalized ads already off) corrected the labels and page structures of My Activity's 2026 product pages, Photos settings, About me, Search personalization and connected apps. The mock pages now follow what it showed.
 - **No live run that changes settings yet.** The first live runs will show which labels and page structures differ, as they did for fb-ad-disable. Send the log.
@@ -152,7 +167,7 @@ The two projects share the engine (menu, run that survives page loads, dry run, 
 ## Security
 
 - No network requests of its own, no remote code, no `eval`; the panel is built without `innerHTML`, so page text is only ever shown as text.
-- Runs only on the four Google settings sites and on the settings pages of Gmail, Photos, YouTube and Search (checked by the script itself, not only by the manifest); links in the report are only ever `https` on `google.com` or `youtube.com`.
+- Runs only on the four Google settings sites and on the settings pages of Gmail, Photos, YouTube, Search and Google Pay (checked by the script itself, not only by the manifest); links in the report are only ever `https` on `google.com` or `youtube.com`.
 - In Gmail, the text recorded when a step fails is only ever taken from the settings, never from the inbox.
 - A saved run and an imported backup file are checked before use: only known tasks, levels and fields are kept.
 - CSV cells are quoted, and a cell that starts with a formula sign gets an apostrophe in front.

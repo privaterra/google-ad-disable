@@ -19,10 +19,12 @@ While a run is in progress, the extension reads the text of the Google settings 
 - the names of the ad categories Google lists for you, which can include what Google inferred about you (for example relationship status or household income), while it switches them off;
 - the names of the third-party apps and services connected to your account, if you run that task;
 - on the phone number page, the phone number shown there, to open its options;
-- on Gmail, only the settings (General tab): never your inbox, messages or contacts; on Google Photos, only its settings page, never your photos;
+- on Gmail, only the settings tabs (General, Accounts, Forwarding and POP/IMAP, Chat and Meet): never your inbox, messages or contacts. The addresses of delegates, "Send mail as" and forwarding are read to remove them, and appear in the report masked (a***@example.com); on Google Photos, only its settings page, never your photos;
+- if you tick the removal tasks: the names of your linked apps, the names of the devices you are signed in on, and the payment methods' names as Google shows them (for example "Visa •••• 4242"), to remove them and list them in the report;
+- if you tick "Review security & sign-in": whether 2-Step Verification, passkeys, a recovery phone and a recovery email are set, and what Security Checkup recommends, for the report's recommendations;
 - when a step fails, a short extract of the text on screen at that moment, with email addresses and long numbers removed, so that you can see why.
 
-It does not read your search, YouTube, location or Gemini history, your email, your contacts, your photos or your password. It runs on `myadcenter.google.com`, `adssettings.google.com`, `myactivity.google.com` and `myaccount.google.com`, and on these settings pages only: Gmail (`mail.google.com/mail/u/…`, whose settings are part of the inbox page; it stays idle there unless a run needs the settings), `photos.google.com/settings`, `www.youtube.com/account_privacy` and `www.google.com/search-personalization`.
+It does not read your search, YouTube, location or Gemini history, your email, your contacts, your photos or your password. It runs on `myadcenter.google.com`, `adssettings.google.com`, `myactivity.google.com` and `myaccount.google.com`, and on these settings pages only: Gmail (`mail.google.com/mail/u/…`, whose settings are part of the inbox page; it stays idle there unless a run needs the settings), `photos.google.com/settings`, `www.youtube.com/account_privacy`, `www.google.com/search-personalization` and `pay.google.com/gp/w/home/paymentmethods`.
 
 ## What the extension stores, and where
 
@@ -56,7 +58,7 @@ The menu and the report have buttons to **save the log**, **export a CSV** of th
 | Permission | Used for |
 | --- | --- |
 | Access to `myadcenter.google.com`, `adssettings.google.com`, `myactivity.google.com` and `myaccount.google.com` | Running the script on Google's ad and account settings pages. |
-| Access to `mail.google.com/mail/u/*`, `photos.google.com/settings`, `www.youtube.com/account_privacy` and `www.google.com/search-personalization` | Gmail's smart features, Photos' face groups, YouTube's privacy switches and Search personalization, which are only on those services' own settings pages. |
+| Access to `mail.google.com/mail/u/*`, `photos.google.com/settings`, `www.youtube.com/account_privacy`, `www.google.com/search-personalization` and `pay.google.com/gp/w/home/paymentmethods` | Gmail's smart features and security settings, Photos' face groups, YouTube's privacy switches, Search personalization and payment methods, which are only on those services' own settings pages. |
 | `storage` | Keeping the run in progress, the database, the run history and your options, as described above. |
 | `activeTab` and `scripting` | When you click the toolbar icon on one of those settings tabs that was open before the extension was installed, loading the script into that tab so its menu can open. |
 

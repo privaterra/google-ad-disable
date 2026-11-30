@@ -3,6 +3,26 @@
 Notable changes to this project. Versions follow [semantic versioning](https://semver.org/).
 Each release on GitHub carries the section for its version.
 
+## [Unreleased]
+
+From the feedback on 0.2.0 and the log of its first live run.
+
+### Added
+
+- **Secure Gmail's settings** (ticked when you choose Max): removes delegates ("Grant access to your account"), extra "Send mail as" addresses and forwarding addresses; disables forwarding and POP download; turns Chat off and hides Meet; turns the vacation responder off; sets Gmail's language to English (US). Lists Gmail add-ons to uninstall by hand. IMAP cannot be turned off since January 2025.
+- **Review security & sign-in** (read only): 2-Step Verification, passkeys, recovery phone and email, and Security Checkup's recommended actions.
+- **Removal tasks**, each off unless ticked and marked "Removes things": **remove all linked apps** (myaccount.google.com/linkedapps), **sign out of all other devices** (never this one, and nothing when the page does not say which one it is), **remove all payment methods** (pay.google.com).
+- **Max** also turns off YouTube History's two subsettings (the videos you watch, your searches on YouTube) and stops **location sharing** with other people, and lists **Results about you** to set up by hand.
+- **The report starts with a summary** of the run and **recommendations** to make the account more private and more secure. Copy report and the saved log include both.
+
+### Fixed, from the first live run
+
+- **YouTube History** was not turned off: the script now follows "Saving your watch history" to the history's controls page and uses its "Turn off" button.
+- **YouTube auto-delete** showed "no period" after being set: "Auto-delete (3 months)" is now read.
+- **Face groups** was switched off but not confirmed: confirmations drawn as `alertdialog` (Google Photos) are now found.
+- **Connected apps** listed the page footer (Privacy, Terms, About).
+- Reading a setting's state stops at the setting's own part of the page, so text elsewhere (or in scripts) cannot be taken for it.
+
 ## [0.2.0] - 2026-11-30
 
 The first published release. It adds the settings 0.1.0 could only list for you to change by hand, with the fixes from three dry runs on a live account and a security review. **No run that changes settings has been made on a live account yet: start with a dry run.**

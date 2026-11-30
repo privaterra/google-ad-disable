@@ -59,6 +59,10 @@ WHAT IT DOES
 • Gemini: Gemini Apps history turned off, so new chats are not kept in your account.
 • Gmail smart features (optional): Gmail's and Google Workspace's smart features turned off, so your email, chats and calls are not used to personalize Gmail and Google's other products.
 • Google Photos face groups (optional): Face Groups turned off. Google then deletes your face groups and their labels, which is why this one only runs when you tick it.
+• Gmail security (ticked with the Max level): delegates, extra "Send mail as" addresses and forwarding addresses removed; forwarding and POP download disabled; Chat off and Meet hidden; vacation responder off; language set to English (US).
+• Security review: reads 2-Step Verification, passkeys, recovery phone and email, and Security Checkup, and turns them into recommendations in the report.
+• Removal tasks (each optional, off unless you tick it): remove all linked apps, sign out of all other devices (never this one), remove all payment methods. A dry run lists everything first.
+• The report starts with a summary of the run and recommendations to make your account more private and more secure.
 • Connected apps: lists the third-party apps and services with access to your account, so you can remove the ones you no longer use. It never removes anything itself.
 • Activity history, by level:
   – Moderate: Web & App Activity, Search history and YouTube History deleted automatically after 3 months; contact info saved from interactions off; people cannot find you by your phone number; YouTube subscriptions and saved playlists private; your birthday and gender visible to you only.
@@ -70,14 +74,14 @@ HOW IT WORKS
 • Dry run: visits every page and reports what it would change, without changing anything. Recommended for the first run.
 • A progress bar, a live table and a log show how far it is.
 • The report lists every step as Changed, Already set, Dry run or Needs manual check, with a link to the page and what to set when you have to do it by hand.
-• It never deletes: where Google offers "Turn off" and "Turn off and delete activity", it only ever takes "Turn off", and it refuses to click anything labelled delete or remove.
+• It never deletes your history: where Google offers "Turn off" and "Turn off and delete activity", it only ever takes "Turn off". It removes things only in the tasks you tick for that, and only with the exact button each removal uses.
 • It never loosens a setting and never guesses: a control it cannot read is left alone and reported.
 • Export the table as CSV, save the log, and export a backup file to move your data to another browser.
 
 YOUR DATA
 • No server, no account, no analytics, no ads. Nothing is sent to the developer or to anyone else.
 • What it reads and remembers stays in your browser's storage. "Forget them" in the menu clears the database; removing the extension deletes everything.
-• It runs only on myadcenter.google.com, adssettings.google.com, myactivity.google.com and myaccount.google.com, and on the settings pages of Gmail, Google Photos, YouTube and Search, and does nothing until you open its menu. In Gmail it only ever reads the settings, never your mail.
+• It runs only on myadcenter.google.com, adssettings.google.com, myactivity.google.com and myaccount.google.com, and on the settings pages of Gmail, Google Photos, YouTube, Search and Google Pay, and does nothing until you open its menu. In Gmail it only ever reads the settings, never your mail.
 • Open source under the MIT licence: https://github.com/privaterra/google-ad-disable
 
 GOOD TO KNOW
@@ -149,10 +153,10 @@ Used only when the user clicks the toolbar icon on a Google settings tab that wa
 Used together with activeTab, only in the case above: chrome.scripting.executeScript loads the extension's own packaged file google-ad-disable.js into the current tab. It never runs remote or dynamically built code.
 ```
 
-**Host permissions** (the content script's matches: `https://myadcenter.google.com/*`, `https://adssettings.google.com/*`, `https://myactivity.google.com/*`, `https://myaccount.google.com/*`, `https://mail.google.com/mail/u/*`, `https://photos.google.com/settings*`, `https://photos.google.com/u/*/settings*`, `https://www.youtube.com/account_privacy*`, `https://www.google.com/search-personalization*`)
+**Host permissions** (the content script's matches: `https://myadcenter.google.com/*`, `https://adssettings.google.com/*`, `https://myactivity.google.com/*`, `https://myaccount.google.com/*`, `https://mail.google.com/mail/u/*`, `https://photos.google.com/settings*`, `https://photos.google.com/u/*/settings*`, `https://www.youtube.com/account_privacy*`, `https://www.google.com/search-personalization*`, `https://pay.google.com/gp/w/home/paymentmethods*`)
 
 ```text
-The extension's single purpose is to change the user's Google Account ad and privacy settings. Most are on four hosts: myadcenter.google.com (My Ad Center: personalized ads, topics, brands, sensitive categories, ad categories), adssettings.google.com (partner ad settings), myactivity.google.com (Web & App Activity, Search history, YouTube History, Timeline, Gemini history, auto-delete) and myaccount.google.com (shared endorsements, phone number, contact info, birthday and gender visibility, connected apps). Four privacy settings are only on another service's own settings page, and the matches are limited to those pages: Gmail's smart features (mail.google.com/mail/u/*: Gmail's settings are part of the inbox page, so the script is loaded there but stays idle and never reads mail), Google Photos face groups (photos.google.com/settings), YouTube's subscription and playlist privacy (www.youtube.com/account_privacy) and Search personalization (www.google.com/search-personalization). The content script stays idle until the user opens its menu. It needs to read the settings pages to find the controls and to click them.
+The extension's single purpose is to change the user's Google Account ad and privacy settings. Most are on four hosts: myadcenter.google.com (My Ad Center: personalized ads, topics, brands, sensitive categories, ad categories), adssettings.google.com (partner ad settings), myactivity.google.com (Web & App Activity, Search history, YouTube History, Timeline, Gemini history, auto-delete) and myaccount.google.com (shared endorsements, phone number, contact info, birthday and gender visibility, connected apps). Some privacy settings are only on another service's own settings page, and the matches are limited to those pages: Gmail's smart features and security settings (mail.google.com/mail/u/*: Gmail's settings are part of the inbox page, so the script is loaded there but stays idle and never reads mail), Google Photos face groups (photos.google.com/settings), YouTube's subscription and playlist privacy (www.youtube.com/account_privacy), Search personalization (www.google.com/search-personalization) and, for the optional removal of payment methods, Google Pay's payment methods (pay.google.com/gp/w/home/paymentmethods). The content script stays idle until the user opens its menu. It needs to read the settings pages to find the controls and to click them.
 ```
 
 ### Remote code
@@ -167,7 +171,7 @@ The dashboard asks which kinds of user data the extension collects. Google count
 | --- | --- | --- |
 | Personally identifiable information | **Yes** | The phone number page shows your number, which is used to open its options; the ad categories Google inferred about you (for example relationship status) are named in the log kept in the browser. |
 | Health information | No | The sensitive ad categories (for example weight loss) are switched to "limited" by name; nothing about you is read from them. |
-| Financial and payment information | No | |
+| Financial and payment information | **Yes** | Only if the user ticks "Remove all payment methods": the payment methods' names as Google shows them (for example "Visa •••• 4242") are read to remove them and listed in the report kept in the browser. |
 | Authentication information | No | It never reads passwords, cookies or login data. |
 | Personal communications | No | It does not open email, chats or Gemini conversations. On Gmail it only reads the settings tab, and never records text from anywhere else in Gmail. |
 | Location | No | It only switches Timeline off; it never reads location history. |
