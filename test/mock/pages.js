@@ -9,6 +9,11 @@
 // Flags (window.__flags): adsOff (personalized ads already off), noSearch (Search history not
 // rolled out to the account), deleteOnly (Gemini offers only "Turn off and delete"), deleteSwitch (a
 // category's switch is labelled "Delete this category").
+// The same lists as window.mock.linkedApps and window.mock.devices (lib.js): the pages run in the
+// browser, where only those exist; these give the addresses of the pages.
+const LINKED_APPS = [['a1'], ['a2']];
+const DEVICES = [['d1'], ['d2'], ['d3']];
+
 const pages = {
   // ---- My Ad Center ---------------------------------------------------------
   'mac /home': () => {
@@ -319,16 +324,50 @@ const pages = {
       m.button('Recover storage', () => m.rec('decoy', { what: 'recover storage' })));
   },
 
-  // ---- Gmail: Settings → General ---------------------------------------------------------
-  // The settings are part of the inbox page (#settings/general). The Workspace smart features are
-  // in a dialog with its own Save; the checkbox needs "Save Changes", then Gmail reloads.
+  // ---- Gmail: Settings -------------------------------------------------------------------------
+  // The settings are part of the inbox page (#settings/<tab>), drawn as tables of "Label:" rows, with
+  // tab links at the top ("Chat and Meet", "Forwarding and POP/IMAP"…) that start like some labels.
+  // General: the Workspace smart features are in a dialog with its own Save; unticking smart features
+  // asks to "Turn off and reload". Every other change needs "Save Changes", after which Gmail goes back
+  // to the inbox, or reloads (Chat, language). Removals ("delete", "Remove …") ask "OK" and apply at once.
   'mail /mail/u/0': () => {
     const m = window.mock;
-    const draw = () => {
-      if (location.hash !== '#settings/general') {
-        m.main().replaceChildren(m.el('h1', null, m.span('Inbox')), m.el('a', { href: '#settings/general' }, m.span('See all settings')));
-        return;
+    const row = (label, ...content) => m.el('tr', null, m.el('td', null, m.span(label)), m.el('td', null, ...content));
+    let uid = 0;
+    // A radio or checkbox with a <label for>, as Gmail draws them. data-key names the stored setting.
+    const input = (type, key, value, label, checked) => {
+      const id = `in${++uid}`;
+      const el = m.el('input', { type, id, name: key, 'data-key': key, value });
+      el.checked = checked;
+      el.dataset.init = type === 'checkbox' ? String(checked) : checked ? '1' : '';
+      return m.el('span', null, el, m.el('label', { for: id }, label));
+    };
+    const radios = (key, options, def) => options.map(([value, label]) => input('radio', key, value, label, m.store.get(key, def) === value));
+    const ask = (title, then) => {
+      const d = m.dialog(title, m.button('Cancel', () => d.remove()), m.button('OK', () => { d.remove(); then(); }));
+      return d;
+    };
+    const RELOAD = ['gmail_chat', 'gmail_language'];
+    const saveChanges = () => m.el('div', null, m.el('button', { onclick: () => {
+      // What changed since the tab was drawn.
+      let reload = false;
+      for (const el of m.main().querySelectorAll('[data-key]')) {
+        const key = el.dataset.key;
+        let value;
+        if (el.matches('select')) { if (el.value !== el.dataset.init) value = el.value; }
+        else if (el.type === 'checkbox') { if (String(el.checked) !== el.dataset.init) value = el.checked; }
+        else if (el.checked && el.dataset.init !== '1') value = el.value;
+        if (value === undefined) continue;
+        m.store.set(key, value);
+        m.rec('set', { id: key, value });
+        if (RELOAD.includes(key)) reload = true;
       }
+      if (reload) setTimeout(() => location.reload(), 50); else location.hash = '#inbox';
+    } }, 'Save Changes'), m.el('button', { onclick: () => m.rec('decoy', { what: 'cancel' }) }, 'Cancel'));
+    const tabs = () => m.el('div', { role: 'tablist' }, ...[['general', 'General'], ['accounts', 'Accounts and Import'], ['fwdandpop', 'Forwarding and POP/IMAP'], ['chat', 'Chat and Meet']]
+      .map(([id, label]) => m.el('a', { href: `#settings/${id}`, role: 'tab' }, label)));
+
+    const general = () => {
       const smart = m.el('input', { type: 'checkbox', id: 'smart' });
       smart.checked = m.store.get('gmail_smart', true);
       smart.addEventListener('change', () => {
@@ -350,16 +389,156 @@ const pages = {
             d.remove();
           }));
       };
-      m.main().replaceChildren(m.el('h1', null, m.span('Settings')),
+      const lang = m.el('select', { 'data-key': 'gmail_language' }, ['English (UK)', 'English (US)', 'Español'].map((x) => m.el('option', { value: x }, x)));
+      lang.value = m.store.get('gmail_language', 'English (UK)');
+      lang.dataset.init = lang.value;
+      return [
         m.el('table', null,
-          m.el('tr', null, m.el('td', null, m.span('Smart Compose:')), m.el('td', null, m.el('label', null, m.el('input', { type: 'checkbox' }), m.span('Writing suggestions on'))))),
+          row('Language:', m.span('Gmail display language: '), lang),
+          row('Smart Compose:', m.el('label', null, m.el('input', { type: 'checkbox' }), m.span('Writing suggestions on')))),
         m.el('table', null,
-          m.el('tr', null, m.el('td', null, m.span('Smart features:')), m.el('td', null, smart, m.el('label', { for: 'smart' }, 'Turn on smart features in Gmail, Chat, and Meet'))),
-          m.el('tr', null, m.el('td', null, m.span('Google Workspace smart features:')), m.el('td', null, m.el('span', { role: 'link', tabindex: '0', onclick: workspace }, 'Manage Workspace smart feature settings')))),
-        m.el('div', null, m.el('button', { onclick: () => m.rec('saved', {}) }, 'Save Changes'), m.el('button', { onclick: () => m.rec('decoy', { what: 'cancel' }) }, 'Cancel')));
+          row('Smart features:', smart, m.el('label', { for: 'smart' }, 'Turn on smart features in Gmail, Chat, and Meet')),
+          row('Google Workspace smart features:', m.el('span', { role: 'link', tabindex: '0', onclick: workspace }, 'Manage Workspace smart feature settings')),
+          row('Vacation responder:', ...radios('gmail_vacation', [['off', 'Vacation responder off'], ['on', 'Vacation responder on']], 'on'),
+            m.el('p', null, m.span('Out of the office until Monday.'))))];
+    };
+    // A list of addresses with "delete" next to all but your own.
+    const addresses = (key, own, others) => {
+      const list = m.store.get(key, others);
+      return [own ? m.el('div', null, m.span(own), m.span(' (default)')) : null,
+        ...list.map((addr) => m.el('div', null, m.span(addr), m.el('span', { role: 'link', tabindex: '0', onclick: () => m.rec('decoy', { what: 'edit info' }) }, 'edit info'),
+          m.el('span', { role: 'link', tabindex: '0', onclick: () => ask(`Delete ${addr}?`, () => {
+            m.store.set(key, m.store.get(key, others).filter((x) => x !== addr)); m.rec('removed', { id: key, value: addr }); draw();
+          }) }, 'delete')))];
+    };
+    const accounts = () => [m.el('table', null,
+      row('Change account settings:', m.el('a', { href: '#' }, m.span('Google Account settings'))),
+      row('Send mail as:', ...addresses('gmail_sendas', 'me@example.com', ['alias@example.org']), m.el('a', { href: '#' }, m.span('Add another email address'))),
+      row('Grant access to your account:', ...addresses('gmail_delegates', null, ['helper@example.com', 'assistant@example.net']),
+        m.el('a', { href: '#' }, m.span('Add another account'))))];
+    const fwdandpop = () => {
+      const fwd = m.store.get('gmail_fwd_addresses', ['backup@example.net']);
+      const sel = m.el('select', null, ...fwd.map((x) => m.el('option', { value: x }, x)), ...fwd.map((x) => m.el('option', { value: 'remove:' + x }, `Remove ${x}`)));
+      sel.addEventListener('change', () => {
+        if (!sel.value.startsWith('remove:')) return;
+        const addr = sel.value.slice(7);
+        ask(`Remove ${addr}?`, () => { m.store.set('gmail_fwd_addresses', m.store.get('gmail_fwd_addresses', fwd).filter((x) => x !== addr)); m.rec('removed', { id: 'gmail_fwd_addresses', value: addr }); draw(); });
+      });
+      return [m.el('table', null,
+        row('Forwarding:', fwd.length ? sel : m.el('button', null, 'Add a forwarding address'),
+          ...radios('gmail_forwarding', [['off', 'Disable forwarding'], ['on', 'Forward a copy of incoming mail to']], 'on')),
+        row('POP download:', ...radios('gmail_pop', [['all', 'Enable POP for all mail'], ['new', 'Enable POP for mail that arrives from now on'], ['off', 'Disable POP']], 'all')),
+        row('IMAP access:', m.span('IMAP is always on')))];
+    };
+    const chat = () => [m.el('table', null,
+      row('Chat:', ...radios('gmail_chat', [['chat', 'Google Chat'], ['off', 'Off']], 'chat')),
+      row('Meet:', input('checkbox', 'gmail_meet', 'hide', 'Hide the Meet section in the main menu', m.store.get('gmail_meet', false))))];
+
+    const TABS = { general, accounts, fwdandpop, chat };
+    const draw = () => {
+      const tab = (location.hash.match(/^#settings\/(\w+)$/) || [])[1];
+      if (!TABS[tab]) {
+        m.main().replaceChildren(m.el('h1', null, m.span('Inbox')), m.el('a', { href: '#settings/general' }, m.span('See all settings')));
+        return;
+      }
+      m.main().replaceChildren(m.el('h1', null, m.span('Settings')), tabs(), ...TABS[tab](), saveChanges());
     };
     window.addEventListener('hashchange', draw);
     draw();
+  },
+
+  // ---- Google Account: linked apps, devices, location sharing, security --------------------
+  // Linked apps (myaccount.google.com/linkedapps): one link per app, each to its own page with
+  // "Remove access" (or "Stop using Sign in with Google"), then "Confirm". A decoy "Delete all
+  // your data in this app" is never to be clicked.
+  'acc /linkedapps': () => {
+    const m = window.mock;
+    const gone = m.store.get('unlinked', []);
+    m.main().append(m.el('h1', null, m.span('Linked apps')), m.el('h2', null, m.span('Review your linked apps')),
+      ...m.linkedApps.filter(([id]) => !gone.includes(id)).map(([id, name]) => m.el('div', null, m.el('a', { href: `https://myaccount.google.com/linkedapps/${id}` }, m.span(name)))),
+      m.el('footer', null, m.el('a', { href: 'https://policies.google.com/privacy' }, m.span('Privacy'))));
+  },
+  ...Object.fromEntries(LINKED_APPS.map(([key]) => [`acc /linkedapps/${key}`, () => {
+    const m = window.mock;
+    const [id, name, button] = m.linkedApps.find(([x]) => x === location.pathname.split('/').pop());
+    const draw = () => {
+      const gone = m.store.get('unlinked', []).includes(id);
+      m.main().replaceChildren(m.el('h1', null, m.span(name)),
+        gone ? m.el('p', null, m.span('No access')) : m.button(button, () => {
+          const d = m.dialog(`${button}?`, m.button('Cancel', () => d.remove()), m.button('Confirm', () => {
+            d.remove(); m.store.set('unlinked', [...m.store.get('unlinked', []), id]); m.rec('removed', { id: 'linked', value: name }); draw();
+          }));
+        }),
+        m.button('Delete all your data in this app', () => m.rec('decoy', { what: `delete data in ${name}` })));
+    };
+    draw();
+  }])),
+
+  // Your devices: links to each device; this one says "This device". Flag noCurrent: it does not.
+  'acc /device-activity': () => {
+    const m = window.mock;
+    const out = m.store.get('signedout', []);
+    m.main().append(m.el('h1', null, m.span('Your devices')),
+      ...m.devices.map(([id, name, current]) => m.el('div', { role: 'listitem' },
+        m.el('a', { href: `https://myaccount.google.com/device-activity/id/${id}` }, m.span(name)),
+        current && !m.flags.noCurrent ? m.span('This device') : null, out.includes(id) ? m.span('Signed out') : null)));
+  },
+  ...Object.fromEntries(DEVICES.map(([key]) => [`acc /device-activity/id/${key}`, () => {
+    const m = window.mock;
+    const [id, name, current] = m.devices.find(([x]) => x === location.pathname.split('/').pop());
+    const draw = () => m.main().replaceChildren(m.el('h1', null, m.span(name)), current && !m.flags.noCurrent ? m.el('p', null, m.span('This device')) : null,
+      m.store.get('signedout', []).includes(id) ? m.el('p', null, m.span('Signed out')) : m.button('Sign out', () => {
+        if (current) m.rec('decoy', { what: 'signed out this device' });
+        const d = m.dialog(`Sign out of ${name}?`, m.button('Cancel', () => d.remove()), m.button('Sign out', () => {
+          d.remove(); m.store.set('signedout', [...m.store.get('signedout', []), id]); m.rec('removed', { id: 'device', value: name }); draw();
+        }));
+      }));
+    draw();
+  }])),
+
+  // Payment methods: "Remove" next to each card. The second pays for a subscription and stays.
+  'pay /gp/w/home/paymentmethods': () => {
+    const m = window.mock;
+    const draw = () => {
+      const gone = m.store.get('cards', []);
+      m.main().replaceChildren(m.el('h1', null, m.span('Payment methods')),
+        ...[['visa', 'Visa •••• 4242'], ['mc', 'Mastercard •••• 5555']].filter(([id]) => !gone.includes(id)).map(([id, name]) => m.el('div', null, m.span(name),
+          m.button('Remove', () => {
+            const d = m.dialog(`Remove ${name}?`, m.button('Cancel', () => d.remove()), m.button('Remove', () => {
+              d.remove();
+              if (id === 'mc') { m.gotIt('This card pays for a subscription'); return; }
+              m.store.set('cards', [...m.store.get('cards', []), id]); m.rec('removed', { id: 'card', value: name }); draw();
+            }));
+          }))),
+        m.button('Add payment method', () => m.rec('decoy', { what: 'add card' })));
+    };
+    draw();
+  },
+
+  'acc /locationsharing': () => {
+    const m = window.mock;
+    const draw = () => {
+      const on = m.store.get('sharing', ['Alex']);
+      m.main().replaceChildren(m.el('h1', null, m.span('Location sharing')),
+        ...on.map((who) => m.el('div', { role: 'listitem' }, m.span(who), m.button('Stop', () => {
+          m.store.set('sharing', m.store.get('sharing', ['Alex']).filter((x) => x !== who)); m.rec('set', { id: 'location_sharing', value: `stopped ${who}` }); draw();
+        }))),
+        on.length ? null : m.el('p', null, m.span("You're not sharing your location with anyone")));
+    };
+    draw();
+  },
+
+  'acc /security': () => {
+    const m = window.mock;
+    const item = (title, value) => m.el('a', { href: '#' }, m.el('div', null, m.span(title)), m.el('div', null, m.span(value)));
+    m.main().append(m.el('h1', null, m.span('Security & sign-in')), m.el('h2', null, m.span('How you sign in to Google')),
+      item('2-Step Verification', '2-Step Verification is off'), item('Passkeys and security keys', 'Start using passkeys'),
+      item('Recovery phone', 'Add a mobile phone number'), item('Recovery email', 'me@example.com'));
+  },
+  'acc /security-checkup': () => {
+    const m = window.mock;
+    m.main().append(m.el('h1', null, m.span('Security Checkup')), m.el('h2', null, m.span('Recommended actions')),
+      m.el('h3', null, m.span('Your devices')), m.el('h3', null, m.span('Third-party access')));
   },
 };
 

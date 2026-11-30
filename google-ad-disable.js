@@ -1678,6 +1678,16 @@
   // ---------------------------------------------------------------------------
   const mainRoot = () => document.querySelector('[role="main"]') || document.body;
   const enabled = (el) => !el.closest('[aria-disabled="true"],[disabled]');
+  // The first email address in an element, read one piece of text at a time, so that the next word
+  // on the page ("edit info") is never taken for part of the address.
+  function emailIn(el) {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const m = n.nodeValue.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/);
+      if (m) return m[0];
+    }
+    return '';
+  }
   // Addresses in the report and the log keep their first letter and their domain: a***@example.com.
   const maskEmail = (text) => String(text || '').replace(/([\w.+-])[\w.+-]*@([\w-]+\.[\w.-]+)/g, '$1***@$2');
   // What a step kept across a page reload of its own (Gmail's "Save Changes"), taken once.
@@ -1780,8 +1790,8 @@
     const dels = () => { const box = sectionBox(s.section); return box ? visibleIn(findText(GMAIL_DELETE, { root: box, mode: 'exact' })).map(clickable).filter(enabled) : []; };
     const nameOf = (b) => {
       for (let p = b.parentElement, i = 0; p && i < 4; p = p.parentElement, i++) {
-        const m = p.textContent.match(/[\w.+-]+@[\w-]+\.[\w.-]+/);
-        if (m) return maskEmail(m[0]);
+        const found = emailIn(p);
+        if (found) return maskEmail(found);
       }
       return 'one entry';
     };
@@ -1888,8 +1898,11 @@
     const cfg = LINKED, prog = progOf(cfg.id);
     const listUrl = units[state.idx].url;
     const NONE = ["you don't have any", 'no linked apps', 'no connections', "you haven't connected", "you haven't linked"];
-    const onList = () => !!findRow(['review your linked apps', 'your connections to third-party apps & services', 'your connections to third-party apps and services', 'linked apps'], ['exact']) &&
-      (linkedApps().length > 0 || findText(NONE, { mode: 'includes' }).some(visible));
+    // The list is the step's own address (an emptied list may say nothing at all), or a page that lists apps.
+    const listPath = new URL(listUrl).pathname.replace(/\/+$/, '');
+    const onList = () => location.pathname.replace(/\/+$/, '') === listPath ||
+      (!!findRow(['review your linked apps', 'your connections to third-party apps & services', 'your connections to third-party apps and services'], ['exact', 'starts']) &&
+        (linkedApps().length > 0 || findText(NONE, { mode: 'includes' }).some(visible)));
     await waitFor(() => onList() || findText(cfg.buttons, { mode: 'exact' }).some(visible), 10000).catch(() => null);
     for (let round = 0; round < 80; round++) {
       check();
@@ -1959,7 +1972,7 @@
         continue;
       }
       const name = prog.current || firstText(document.querySelector('h1') || mainRoot());
-      if (isCurrent(mainRoot())) { prog.failed.push(name); record({ task: 'device', name, result: 'this device: kept', action: 'none' }); }
+      if (findText(cfg.current, { root: mainRoot(), mode: 'includes' }).some(visible)) { prog.failed.push(name); record({ task: 'device', name, result: 'this device: kept', action: 'none' }); }
       else {
         const n = await removeOnPage(cfg, name);
         (n ? prog.removed : prog.failed).push(name);
@@ -1972,7 +1985,7 @@
     }
     const kept = prog.failed.length;
     if (!prog.removed.length && !kept) return { status: 'already', detail: 'signed in on this device only' };
-    return { status: 'changed', detail: `${prog.removed.length} signed out${prog.removed.length ? ` (${prog.removed.join(' · ')})` : ''}${kept ? `; not signed out: ${prog.failed.join(' · ')}` : ''}` };
+    return { status: prog.removed.length ? 'changed' : 'manual', detail: `${prog.removed.length} signed out${prog.removed.length ? ` (${prog.removed.join(' · ')})` : ''}${kept ? `; not signed out: ${prog.failed.join(' · ')}` : ''}` };
   }
 
   // Payment methods: "Remove" next to each card, then the confirmation.
@@ -1980,7 +1993,15 @@
     const cfg = PAYMENTS;
     const NONE = ['no payment methods', "you don't have any payment methods", 'add a payment method'];
     const buttons = () => visibleIn(findText(cfg.buttons, { root: mainRoot(), mode: 'exact' })).map(clickable).filter((b) => enabled(b) && !dialogs().some((d) => d.contains(b)));
-    const nameOf = (b) => { for (let p = b.parentElement, i = 0; p && i < 5; p = p.parentElement, i++) { const t2 = clip(p.textContent, 200); if (/\d{4}|visa|mastercard|amex|american express|discover|paypal|bank/i.test(t2)) return clip(t2.replace(/\bremove\b/ig, ''), 60); } return 'a payment method'; };
+    // The card's own text, without the buttons next to it: "Visa •••• 4242".
+    const nameOf = (b) => {
+      for (let p = b.parentElement, i = 0; p && i < 5; p = p.parentElement, i++) {
+        const parts = spacedText(p).split(' · ').filter((x) => !hit(norm(x), [...cfg.buttons, 'edit', 'details'], 'exact'));
+        const text = clip(parts.join(' '), 200);
+        if (/\d{4}|visa|mastercard|amex|american express|discover|paypal|bank/i.test(text)) return clip(text, 60);
+      }
+      return 'a payment method';
+    };
     await waitFor(() => buttons().length || findText(NONE, { mode: 'includes' }).some(visible), 12000).catch(() => null);
     if (!buttons().length) {
       if (findText(NONE, { mode: 'includes' }).some(visible)) return { status: 'already', detail: 'no payment methods saved' };
@@ -2032,12 +2053,15 @@
   }
 
   // Security & sign-in, read only. Each finding that can be improved becomes a recommendation.
+  // The text of one item of the page (its link, list entry or row), with its pieces kept apart.
   function rowText(needles) {
     const label = findRow(needles, ['exact', 'starts']);
     if (!label) return null;
-    let text = norm(label.textContent);
-    for (let p = label.parentElement, i = 0; p && i < 4 && p.textContent.length < 300; p = p.parentElement, i++) text = norm(p.textContent);
-    return text;
+    const item = label.closest('a,li,[role="listitem"],[role="link"],tr,[role="row"]');
+    if (item) return norm(spacedText(item));
+    let el = label;
+    for (let p = label.parentElement, i = 0; p && i < 2 && p.textContent.length < 200; p = p.parentElement, i++) el = p;
+    return norm(spacedText(el));
   }
   async function securitySignin() {
     await waitFor(() => findRow(['2-step verification', 'how you sign in to google'], ['exact', 'starts']), 12000).catch(() => null);

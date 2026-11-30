@@ -15,15 +15,15 @@ const SCRIPT = fs.readFileSync(path.join(ROOT, 'google-ad-disable.js'), 'utf8');
 const LIB = fs.readFileSync(path.join(__dirname, 'mock', 'lib.js'), 'utf8');
 const { version: VERSION } = require('../package.json');
 const HOST = { 'myadcenter.google.com': 'mac', 'adssettings.google.com': 'ads', 'myactivity.google.com': 'mya', 'myaccount.google.com': 'acc',
-  'mail.google.com': 'mail', 'photos.google.com': 'photos', 'www.youtube.com': 'yt', 'aboutme.google.com': 'about', 'www.google.com': 'www' };
+  'mail.google.com': 'mail', 'photos.google.com': 'photos', 'www.youtube.com': 'yt', 'aboutme.google.com': 'about', 'www.google.com': 'www', 'pay.google.com': 'pay' };
 
 // Serves the mock pages on the real hostnames. `inject` adds the script to every page, the way a
 // userscript manager would.
-async function mockGoogle(context, { inject = false, adsOff = false, noSearch = false, deleteOnly = false, deleteSwitch = false, ytOff = false, discover = false } = {}) {
+async function mockGoogle(context, { inject = false, adsOff = false, noSearch = false, deleteOnly = false, deleteSwitch = false, ytOff = false, discover = false, noCurrent = false } = {}) {
   const events = [];
   await context.exposeFunction('__record', (json) => { events.push(JSON.parse(json)); });
   await context.route('**/*', (route) => route.abort()); // never touch the real internet
-  await context.route(/^https:\/\/(myadcenter|adssettings|myactivity|myaccount|mail|photos|aboutme|www)\.google\.com\/|^https:\/\/www\.youtube\.com\//, (route) => {
+  await context.route(/^https:\/\/(myadcenter|adssettings|myactivity|myaccount|mail|photos|aboutme|www|pay)\.google\.com\/|^https:\/\/www\.youtube\.com\//, (route) => {
     const url = new URL(route.request().url());
     const host = HOST[url.hostname];
     const p = url.pathname.replace(/\/+$/, '') || '/';
@@ -34,7 +34,7 @@ async function mockGoogle(context, { inject = false, adsOff = false, noSearch = 
     return route.fulfill({
       contentType: 'text/html; charset=utf-8',
       body: `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>mock</title></head><body><div id="main"></div>
-        <script>window.__flags = ${JSON.stringify({ adsOff, noSearch, deleteOnly, deleteSwitch, ytOff, discover })}</script>
+        <script>window.__flags = ${JSON.stringify({ adsOff, noSearch, deleteOnly, deleteSwitch, ytOff, discover, noCurrent })}</script>
         <script src="/__mock.js"></script><script>(${page ? page.toString() : '() => {}'})()</script>
         ${inject ? '<script src="/__gad.js"></script>' : ''}</body></html>`,
     });
@@ -57,8 +57,9 @@ const panel = (page) => page.locator('#google-ad-disable-panel');
 async function configureAndStart(page, { level = 'default', tasks, dryRun = false, options = {} } = {}) {
   const p = panel(page);
   await p.locator('button[name="start"]').waitFor();
-  if (tasks) for (const box of await p.locator('input[name="task"]').all()) await box.setChecked(tasks.includes(await box.getAttribute('value')));
+  // The level first: choosing Max ticks "Secure Gmail's settings", and the tasks asked for win.
   await p.locator(`input[name="level"][value="${level}"]`).check();
+  if (tasks) for (const box of await p.locator('input[name="task"]').all()) await box.setChecked(tasks.includes(await box.getAttribute('value')));
   await p.locator('input[name="dry"]').setChecked(dryRun);
   for (const [name, on] of Object.entries(options)) await p.locator(`input[name="${name}"]`).setChecked(on);
   // Test-only speed: far faster than the options offered in the menu.
@@ -140,7 +141,7 @@ test('userscript mode, Max level: every task runs across the four Google sites, 
     ad_partner_sites: false, ad_help_advertisers: false, ad_activity_sites: false, ad_activity_youtube: false,
     cat_relationship: false, cat_education: false, ad_endorsements: false, ad_phone: false, ai_gemini: 'off',
     waa_autodelete: 3, search_history_autodelete: 3, waa: 'off', search_history: 'off', timeline: 'off',
-    contact_interactions: false, phone_discovery: false, youtube_watch: false, youtube_history: 'off',
+    contact_interactions: false, phone_discovery: false, youtube_watch: false, youtube_history: 'off', location_sharing: 'stopped Alex',
     youtube_subscriptions: true, about_birthday: 'only', search_personalization: false,
   });
   assert.deepEqual(events.filter((e) => e.type === 'sensitive').map((e) => `${e.name}:${e.limited}`),
@@ -481,5 +482,115 @@ test('on the other services: a tab opened during a run never takes it over, and 
   assert.deepEqual(Object.keys(kept.carry), ['gmail_smart']);
   assert.equal(kept.carry.gmail_smart.detail.length, 300);
   assert.deepEqual(decoys(events), []);
+  await context.close();
+});
+
+const removedEvents = (events) => events.filter((e) => e.type === 'removed').map((e) => `${e.id}:${e.value}`);
+
+test('Secure Gmail’s settings: removals, then each setting saved, across Gmail’s reloads; a second run finds it all done', async () => {
+  const context = await browser.newContext();
+  const events = await mockGoogle(context, { inject: true });
+  await fakeUserscriptApi(context);
+  const page = await openMenu(context);
+  const p = panel(page);
+  // Choosing Max ticks the task; it can be unticked again.
+  await p.locator('input[name="level"][value="max"]').check();
+  assert.equal(await p.locator('input[name="task"][value="gmailsec"]').isChecked(), true);
+  await p.locator('input[name="level"][value="default"]').check();
+
+  await configureAndStart(page, { tasks: ['gmailsec'], options: { saveLog: true } });
+  const r = await report(page);
+  assert.match(r.gmailsec_delegates.text, /Changed: removed 2: h\*\*\*@example\.com · a\*\*\*@example\.net/);
+  assert.match(r.gmailsec_sendas.text, /Changed: removed 1: a\*\*\*@example\.org/);
+  assert.match(r.gmailsec_fwd_addresses.text, /Changed: removed 1: b\*\*\*@example\.net/);
+  for (const id of ['gmailsec_forwarding', 'gmailsec_pop', 'gmailsec_chat', 'gmailsec_meet', 'gmailsec_vacation', 'gmailsec_language']) assert.equal(r[id].status, 'changed', id);
+  assert.equal(r.gmailsec_addons.status, 'manual');
+  assert.deepEqual(removedEvents(events), ['gmail_delegates:helper@example.com', 'gmail_delegates:assistant@example.net',
+    'gmail_sendas:alias@example.org', 'gmail_fwd_addresses:backup@example.net']);
+  assert.deepEqual(sets(events), { gmail_forwarding: 'off', gmail_pop: 'off', gmail_chat: 'off', gmail_meet: true, gmail_vacation: 'off', gmail_language: 'English (US)' });
+  assert.deepEqual(decoys(events), [], 'never "edit info", never Cancel');
+  const log = (await saved(page, 'savelog')).text;
+  assert.match(log, /The page reloaded after the change, as it does/);
+  assert.doesNotMatch(log, /kept reloading|helper@|assistant@|backup@/, 'addresses in the log are masked');
+
+  // Again: nothing left to do.
+  const before = events.length;
+  await p.locator('button[name="menu"]').click();
+  await configureAndStart(page, { tasks: ['gmailsec'] });
+  await p.locator('#step').waitFor();
+  const again = await report(page);
+  for (const id of ['gmailsec_delegates', 'gmailsec_sendas', 'gmailsec_fwd_addresses', 'gmailsec_forwarding', 'gmailsec_pop', 'gmailsec_chat', 'gmailsec_meet', 'gmailsec_vacation', 'gmailsec_language']) {
+    assert.equal(again[id].status, 'already', id);
+  }
+  assert.deepEqual(events.slice(before).filter((e) => e.type !== 'decoy'), []);
+  await context.close();
+});
+
+test('removal tasks: a dry run lists what would go; the real run removes linked apps, other devices and payment methods, never this device', async () => {
+  const context = await browser.newContext();
+  const events = await mockGoogle(context, { inject: true });
+  await fakeUserscriptApi(context);
+  const page = await openMenu(context);
+  const p = panel(page);
+  await configureAndStart(page, { tasks: ['unlink', 'devices', 'payments', 'gmailsec'], dryRun: true });
+  const dry = await report(page);
+  assert.match(dry.unlink.text, /would remove 2 linked apps: Spotify · Strava/);
+  assert.match(dry.devices.text, /would sign out 2: Pixel 9 · Windows PC/);
+  assert.match(dry.payments.text, /would remove 2: Visa •••• 4242 · Mastercard •••• 5555/);
+  assert.match(dry.gmailsec_delegates.text, /would remove 2 delegates/);
+  assert.deepEqual(events.filter((e) => e.type !== 'decoy'), [], 'a dry run removes nothing');
+
+  await p.locator('button[name="menu"]').click();
+  await configureAndStart(page, { tasks: ['unlink', 'devices', 'payments'] });
+  await p.locator('#step').waitFor();
+  const r = await report(page);
+  assert.equal(r.unlink.status, 'changed');
+  assert.match(r.unlink.text, /2 removed \(Spotify · Strava\)/);
+  assert.equal(r.devices.status, 'changed');
+  assert.match(r.devices.text, /2 signed out \(Pixel 9 · Windows PC\)/);
+  assert.equal(r.payments.status, 'manual', 'a card that pays for a subscription stays');
+  assert.match(r.payments.text, /1 removed \(Visa •••• 4242\); still listed: Mastercard •••• 5555/);
+  assert.deepEqual(removedEvents(events), ['linked:Spotify', 'linked:Strava', 'device:Pixel 9', 'device:Windows PC', 'card:Visa •••• 4242']);
+  assert.deepEqual(decoys(events), [], 'never this device, never "Delete all your data"');
+  assert.equal(await p.locator('#items tbody tr', { hasText: 'signed out' }).count(), 2);
+  await context.close();
+});
+
+test('devices: when the page does not say which one is this device, nothing is signed out', async () => {
+  const context = await browser.newContext();
+  const events = await mockGoogle(context, { inject: true, noCurrent: true });
+  await fakeUserscriptApi(context);
+  const page = await openMenu(context);
+  await configureAndStart(page, { tasks: ['devices'] });
+  const r = await report(page);
+  assert.equal(r.devices.status, 'manual');
+  assert.match(r.devices.text, /does not show which device is this one: nothing was signed out/);
+  assert.deepEqual(removedEvents(events), []);
+  await context.close();
+});
+
+test('security review, location sharing at Max, and a report with a summary and recommendations', async () => {
+  const context = await browser.newContext();
+  const events = await mockGoogle(context, { inject: true });
+  await fakeUserscriptApi(context);
+  const page = await openMenu(context, 'https://myaccount.google.com/security');
+  await configureAndStart(page, { level: 'max', tasks: ['security'], options: { saveLog: true } });
+  const r = await report(page);
+  assert.equal(r.security_signin.status, 'manual');
+  assert.match(r.security_signin.text, /2-Step Verification: off · passkeys: none · recovery phone: none · recovery email: set/);
+  assert.equal(r.security_checkup.status, 'manual');
+  assert.match(r.security_checkup.text, /Google recommends actions: Your devices · Third-party access/);
+  assert.equal(r.location_sharing.status, 'changed');
+  assert.equal(sets(events).location_sharing, 'stopped Alex');
+  const recs = await panel(page).locator('#recs li').allTextContents();
+  assert.ok(recs.some((x) => /Turn on 2-Step Verification/.test(x)));
+  assert.ok(recs.some((x) => /Create a passkey/.test(x)));
+  assert.ok(recs.some((x) => /Security Checkup/.test(x)));
+  const summary = (await panel(page).locator('#runsummary').textContent());
+  assert.match(summary, /steps looked at: \d+ changed/);
+  const log = (await saved(page, 'savelog')).text;
+  assert.match(log, /\nSummary\n- \d+ steps looked at/);
+  assert.match(log, /\nRecommendations\n- /);
+  assert.doesNotMatch(log, /me@example\.com/);
   await context.close();
 });
