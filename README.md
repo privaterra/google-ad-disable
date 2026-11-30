@@ -156,7 +156,7 @@ The two projects share the engine (menu, run that survives page loads, dry run, 
 - In Gmail, the text recorded when a step fails is only ever taken from the settings, never from the inbox.
 - A saved run and an imported backup file are checked before use: only known tasks, levels and fields are kept.
 - CSV cells are quoted, and a cell that starts with a formula sign gets an apostrophe in front.
-- Dependencies are locked and checked by `npm audit`; Dependabot runs on the repository. See [SECURITY.md](SECURITY.md).
+- Dependencies are locked and checked by `npm audit`; Dependabot and CodeQL run on the repository. See [SECURITY.md](SECURITY.md).
 
 ## Releases
 
@@ -210,7 +210,7 @@ npm run store-assets
 | `scripts/release.js`, `scripts/store-assets.js` | Release build; icons and store images. |
 | `INSTALL.md`, `PRIVACY.md`, `STORE_LISTING.md` | Installing; privacy policy; Chrome Web Store submission. |
 | `CHANGELOG.md`, `SECURITY.md` | What changed; how the project is kept secure. |
-| `.github/` | CI (tests, `npm audit`), Dependabot, Release. |
+| `.github/` | CI (tests, `npm audit`), CodeQL, Dependabot, Release. |
 
 ## Disclaimer
 
