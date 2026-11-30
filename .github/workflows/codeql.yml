@@ -16,6 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
+      actions: read # needed to upload results from a private repository
       contents: read
       security-events: write
     steps:
