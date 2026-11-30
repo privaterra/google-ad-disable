@@ -237,19 +237,23 @@
       section: ['forwarding'], what: 'forwarding address',
       manual: 'Gmail → Settings → Forwarding and POP/IMAP → Forwarding: in the address list, choose “Remove …” for each address, then OK.' },
     { id: 'gmailsec_forwarding', title: 'Gmail: forwarding', tab: 'fwdandpop', type: 'radio',
-      section: ['forwarding'], option: ['disable forwarding'], done: 'Disable forwarding',
+      section: ['forwarding'], option: ['disable forwarding'], group: ['forward a copy of incoming mail to*'], done: 'Disable forwarding',
+      // Gmail shows no forwarding choice at all until a forwarding address is added.
+      absent: 'no forwarding address, so nothing is forwarded',
       manual: 'Gmail → Settings → Forwarding and POP/IMAP → Forwarding: “Disable forwarding” → Save Changes.' },
     { id: 'gmailsec_pop', title: 'Gmail: POP download', tab: 'fwdandpop', type: 'radio',
-      section: ['pop download'], option: ['disable pop'], done: 'Disable POP',
+      section: ['pop download'], option: ['disable pop'], group: ['enable pop for*'], done: 'Disable POP',
+      // POP off: neither "Enable POP" choice is ticked, and Gmail offers no "Disable POP".
+      noneChecked: 'POP is disabled', absent: 'POP download is not offered',
       manual: 'Gmail → Settings → Forwarding and POP/IMAP → POP download: “Disable POP” → Save Changes.' },
     { id: 'gmailsec_chat', title: 'Gmail: Chat', tab: 'chat', type: 'radio',
-      section: ['chat'], option: ['off'], done: 'Off',
+      section: ['chat'], option: ['off'], group: ['google chat'], done: 'Off',
       manual: 'Gmail → Settings → Chat and Meet → Chat: “Off” → Save Changes. This also removes Spaces from Gmail.' },
-    { id: 'gmailsec_meet', title: 'Gmail: Meet in the main menu', tab: 'chat', type: 'check',
-      section: ['meet'], row: ['hide the meet section in the main menu'], value: true, done: 'Hidden',
+    { id: 'gmailsec_meet', title: 'Gmail: Meet in the main menu', tab: 'chat', type: 'radio',
+      section: ['meet'], option: ['hide the meet section in the main menu'], group: ['show the meet section in the main menu'], done: 'Hide the Meet section in the main menu',
       manual: 'Gmail → Settings → Chat and Meet → Meet: “Hide the Meet section in the main menu” → Save Changes.' },
     { id: 'gmailsec_vacation', title: 'Gmail: vacation responder', tab: 'general', type: 'radio',
-      section: ['vacation responder'], option: ['vacation responder off'], done: 'Off',
+      section: ['vacation responder'], option: ['vacation responder off'], group: ['vacation responder on'], done: 'Vacation responder off',
       manual: 'Gmail → Settings → General → Vacation responder: “Vacation responder off” → Save Changes.' },
     { id: 'gmailsec_language', title: 'Gmail: display language', tab: 'general', type: 'select',
       section: ['language'], row: ['gmail display language', 'display language'], option: ['english (us)'], done: 'English (US)',
@@ -282,7 +286,7 @@
 
   const PHOTOS_URL = 'https://photos.google.com/settings';
   const FACES = { id: 'photos_faces', title: 'Google Photos: face groups', url: PHOTOS_URL, kind: 'switch', value: false,
-    row: ['face groups', 'face grouping'], reveal: { near: ['group similar faces'], open: ['show more', 'see more'] }, confirm: ['turn off'], optional: true,
+    row: ['face groups', 'face grouping'], reveal: { near: ['group similar faces'], open: ['show more', 'see more'] }, confirm: ['turn off'], waitConfirm: true, optional: true,
     gone: 'face grouping is not offered for your account or in your country',
     manual: 'Google Photos → Settings → next to “Group similar faces”, Show more → switch off “Face Groups”, then “Turn off”. Google deletes your face groups, the face models and the names you gave them.' };
 
@@ -464,7 +468,9 @@
     const prog = {};
     for (const id of ['unlink', 'devices']) {
       const p = st.prog && typeof st.prog === 'object' && !Array.isArray(st.prog) && Object.prototype.hasOwnProperty.call(st.prog, id) ? st.prog[id] : null;
-      if (p && typeof p === 'object') prog[id] = { removed: names(p.removed), failed: names(p.failed), current: typeof p.current === 'string' ? p.current.slice(0, 120) : '' };
+      const str = (v) => (typeof v === 'string' ? v.slice(0, 200) : '');
+      if (p && typeof p === 'object') prog[id] = { removed: names(p.removed), failed: names(p.failed), current: str(p.current), done: names(p.done), scanned: names(p.scanned),
+        mine: str(p.mine), phase: ['scan', 'out'].includes(p.phase) ? p.phase : '' };
     }
     st.prog = prog;
     st.recs = names(st.recs).slice(0, 40).map((x) => x.slice(0, 300));
@@ -1269,7 +1275,13 @@
     if (!sw) throw new Error(`found “${s.title}”, but no switch next to it`);
     const r = await setSwitch(sw, value, s.title);
     if (r.status !== 'changed') return r;
-    if (!(await confirmIf([...(s.confirm || []), ...t('turnOff'), ...t('confirm')])) && s.confirm) {
+    const words = [...(s.confirm || []), ...t('turnOff'), ...t('confirm')];
+    // Some confirmations take a moment to appear (Google Photos' "Turn off face groups?").
+    if (s.waitConfirm) {
+      const shown = await waitFor(() => { const l = topLayer(); return l && visibleIn(findText(words, { root: l })).length; }, 5000, 'the confirmation', 250).catch(() => null);
+      if (!shown) log(`  no confirmation appeared; the page showed: ${snapshot(new Map())}`);
+    }
+    if (!(await confirmIf(words)) && s.confirm) {
       // A page with its own Save button, not a dialog.
       const btn = visibleIn(findText(s.confirm)).map(clickable).filter((el) => !el.closest('[aria-disabled="true"],[disabled]')).pop();
       if (btn) { act(btn, `confirm with “${say(btn)}”`); await settle(); }
@@ -1699,7 +1711,7 @@
   async function gmailTab(tab, section) {
     const want = '#settings/' + tab;
     if (location.hash !== want) { location.hash = want; await settle(); }
-    return waitFor(() => findRow(section, ['exact', 'starts']), 15000, `Gmail’s “${tab}” settings`, 400).catch(() => null);
+    return waitFor(() => findRow(section, ['exact', 'starts']) || (location.hash === want && settingsInputs().length), 15000, `Gmail’s “${tab}” settings`, 400).catch(() => null);
   }
   // A section of a Gmail settings tab: the table row its label starts.
   function sectionBox(section) {
@@ -1718,8 +1730,39 @@
     if (label) return label.querySelector('input,select');
     return el.closest('tr,div') && el.closest('tr,div').querySelector('input[type="radio"],input[type="checkbox"]');
   };
+  // The visible radio buttons and checkboxes of the settings tab, and the text each one stands for.
+  const settingsInputs = () => [...document.querySelectorAll('input[type="radio"],input[type="checkbox"]')].filter(visible);
+  function labelOf(input) {
+    if (input.id) {
+      const l = [...document.querySelectorAll('label[for]')].find((x) => x.htmlFor === input.id);
+      if (l) return norm(l.textContent);
+    }
+    const wrap = input.closest('label');
+    if (wrap) return norm(wrap.textContent);
+    if (input.getAttribute('aria-label')) return norm(input.getAttribute('aria-label'));
+    let text = '';
+    for (let n = input.nextSibling; n && text.length < 160; n = n.nextSibling) {
+      if (n.nodeType === 1 && n.matches('input')) break;
+      text += n.textContent;
+    }
+    return norm(text);
+  }
+  // A choice among Gmail's radio buttons, found by its own label ("Disable POP"), in the group (same
+  // name) that also holds `group` ("Enable POP for…"), so that a bare "Off" is never another setting's.
+  function gmailRadio(s) {
+    const radios = settingsInputs().filter((r) => r.type === 'radio');
+    const inGroup = (r) => radios.some((o) => o !== r && o.name === r.name && hit(labelOf(o), s.group, 'starts'));
+    const input = radios.find((r) => hit(labelOf(r), s.option, 'exact') && (!s.group || inGroup(r)));
+    if (input) return { input, done: input.checked === true };
+    const group = radios.filter((r) => hit(labelOf(r), s.group || [], 'starts'));
+    const siblings = radios.filter((r) => group.some((g) => g.name === r.name));
+    if (group.length && s.noneChecked && siblings.every((r) => !r.checked)) return { input: null, done: true, note: s.noneChecked };
+    if (!group.length && s.absent) return { input: null, done: true, note: s.absent };
+    return null;
+  }
   // The current state of a Gmail setting: { input, done } or null when not on the page.
   function gmailRead(s) {
+    if (s.type === 'radio') return gmailRadio(s);
     const box = sectionBox(s.section);
     if (!box) return null;
     if (s.type === 'select') {
@@ -1729,7 +1772,7 @@
       if (!opt) return null;
       return { input: sel, opt, done: sel.value === opt.value };
     }
-    const label = visibleIn(findText(s.type === 'radio' ? s.option : s.row, { root: box, mode: s.type === 'radio' ? 'exact' : 'starts' }))[0];
+    const label = visibleIn(findText(s.row, { root: box, mode: 'starts' }))[0];
     const input = label && inputOf(label);
     if (!input) return null;
     return { input, done: s.type === 'radio' ? input.checked === true : input.checked === s.value };
@@ -1752,7 +1795,7 @@
     if (!(await gmailTab(s.tab, s.section))) throw new RowMissing(`could not find “${s.title}”`);
     const r = await waitFor(() => gmailRead(s), 8000, s.title, 400).catch(() => null);
     if (!r) throw new RowMissing(`could not find “${s.done}” for ${s.title}`);
-    if (r.done) return carried ? { status: 'changed', detail: s.done } : { status: 'already', detail: s.done };
+    if (r.done) return carried ? { status: 'changed', detail: s.done } : { status: 'already', detail: r.note || s.done };
     if (carried) {
       const e = new Error('“Save Changes” was clicked and Gmail reloaded, but the setting shows unchanged');
       e.seen = snapshot(new Map());
@@ -1764,7 +1807,7 @@
       r.input.value = r.opt.value;
       r.input.dispatchEvent(new Event('input', { bubbles: true }));
       r.input.dispatchEvent(new Event('change', { bubbles: true }));
-    } else act(r.input, `${s.type === 'radio' ? 'select' : 'tick'} “${s.done === 'Hidden' ? s.row[0] : s.done}”`);
+    } else act(r.input, `${s.type === 'radio' ? 'select' : 'tick'} “${s.done}”`);
     await settle();
     await gmailSave(s.id, s.done);
     await gmailTab(s.tab, s.section);
@@ -1887,7 +1930,7 @@
     location.assign(url);
     await new Promise(() => {}); // the page unloads
   }
-  const progOf = (id) => state.prog[id] || (state.prog[id] = { removed: [], failed: [], current: '' });
+  const progOf = (id) => state.prog[id] || (state.prog[id] = { removed: [], failed: [], current: '', done: [], scanned: [], mine: '', phase: '' });
 
   // Linked apps: open each, remove every link with it, back to the list.
   const linkedAppLinks = () => {
@@ -1940,45 +1983,75 @@
   async function signOutDevices() {
     const cfg = DEVICES, prog = progOf(cfg.id);
     const listUrl = units[state.idx].url;
-    const listPath = new URL(listUrl).pathname;
+    const listPath = new URL(listUrl).pathname.replace(/\/+$/, '');
     const isCurrent = (el) => hit(norm(el.textContent), cfg.current, 'includes');
-    const entries = () => [...mainRoot().querySelectorAll('a[href]')].filter((a) => {
-      if (!visible(a)) return false;
-      try { const u = new URL(a.href); return u.hostname === location.hostname && u.pathname.startsWith(listPath + '/') && u.pathname !== listPath; } catch (e) { return false; }
-    });
+    const pageIsCurrent = () => findText(cfg.current, { root: mainRoot(), mode: 'includes' }).some(visible);
+    // A session is known by its page's address: many share a name ("Mac OS", "macOS").
+    const keyOf = (a) => { try { return new URL(a.href).pathname.replace(/\/+$/, ''); } catch (e) { return ''; } };
+    const entries = () => {
+      const seen = new Map();
+      for (const a of mainRoot().querySelectorAll('a[href]')) {
+        if (!visible(a)) continue;
+        let u;
+        try { u = new URL(a.href); } catch (e) { continue; }
+        const key = keyOf(a);
+        if (u.hostname !== location.hostname || !key.startsWith(listPath + '/') || seen.has(key)) continue;
+        seen.set(key, a);
+      }
+      return [...seen.values()];
+    };
     const holder = (a) => a.closest('li,[role="listitem"]') || a;
+    const nameOf = (a) => clip([...holder(a).querySelectorAll('a[href]')].filter((x) => keyOf(x) === keyOf(a)).map(firstText).join(', ') || firstText(a), 80);
     const onList = () => location.pathname.replace(/\/+$/, '') === listPath;
     await waitFor(() => !onList() || entries().length || findRow(['your devices', 'where you’re signed in', "where you're signed in"]), 10000).catch(() => null);
-    for (let round = 0; round < 60; round++) {
+    for (let round = 0; round < 80; round++) {
       check();
       if (onList()) {
         const all = entries();
-        if (!all.some((a) => isCurrent(holder(a)) || isCurrent(a))) {
-          const e = new Error('the page does not show which device is this one: nothing was signed out');
+        const marked = all.find((a) => isCurrent(holder(a)) || isCurrent(a));
+        if (marked) prog.mine = keyOf(marked);
+        // The list does not say which one is this device: each session's own page is opened, reading
+        // only, until one says so. Nothing is signed out before it is found.
+        if (!prog.mine) {
+          const next = all.find((a) => !prog.scanned.includes(keyOf(a)));
+          if (next) {
+            prog.current = keyOf(next); prog.phase = 'scan';
+            await save();
+            await follow(next, cfg.id);
+            continue;
+          }
+          const e = new Error(`none of the ${all.length} sessions says it is this device: nothing was signed out`);
           e.seen = snapshot(new Map());
           throw e;
         }
-        const others = all.filter((a) => !isCurrent(holder(a)) && !isCurrent(a) && !/signed out/.test(norm(holder(a).textContent)))
-          .filter((a) => !prog.removed.includes(firstText(a)) && !prog.failed.includes(firstText(a)));
+        const others = all.filter((a) => keyOf(a) !== prog.mine && !prog.done.includes(keyOf(a)) && !/signed out/.test(norm(holder(a).textContent)));
         if (state.opts.dryRun) {
-          const names = [...new Set(others.map(firstText))];
+          const names = others.map(nameOf);
           for (const name of names) record({ task: 'device', name, result: 'would be signed out (dry run)', action: 'none' });
           return names.length ? { status: 'dry', detail: `would sign out ${names.length}: ${names.join(' · ')}` } : { status: 'already', detail: 'signed in on this device only' };
         }
         if (!others.length) break;
-        prog.current = firstText(others[0]);
+        prog.current = keyOf(others[0]); prog.phase = 'out';
         await save();
         await follow(others[0], cfg.id);
         continue;
       }
-      const name = prog.current || firstText(document.querySelector('h1') || mainRoot());
-      if (findText(cfg.current, { root: mainRoot(), mode: 'includes' }).some(visible)) { prog.failed.push(name); record({ task: 'device', name, result: 'this device: kept', action: 'none' }); }
-      else {
+      // A session's own page.
+      const key = prog.current || location.pathname.replace(/\/+$/, '');
+      const name = clip(firstText(document.querySelector('h1') || mainRoot()), 80);
+      if (prog.phase === 'scan') {
+        prog.scanned.push(key);
+        if (pageIsCurrent()) prog.mine = key;
+      } else if (key === prog.mine || pageIsCurrent()) {
+        prog.done.push(key); prog.failed.push(name);
+        record({ task: 'device', name, result: 'this device: kept', action: 'none' });
+      } else {
         const n = await removeOnPage(cfg, name);
+        prog.done.push(key);
         (n ? prog.removed : prog.failed).push(name);
         record({ task: 'device', name, result: n ? 'signed out' : 'could not be signed out: no “Sign out” button', action: n ? 'signed out' : 'none' });
       }
-      prog.current = '';
+      prog.current = ''; prog.phase = '';
       await save();
       await backTo(listUrl, cfg.id);
       await waitFor(() => entries().length, 10000).catch(() => null);
@@ -2005,7 +2078,10 @@
     await waitFor(() => buttons().length || findText(NONE, { mode: 'includes' }).some(visible), 12000).catch(() => null);
     if (!buttons().length) {
       if (findText(NONE, { mode: 'includes' }).some(visible)) return { status: 'already', detail: 'no payment methods saved' };
-      throw new RowMissing('found no payment methods with a “Remove” button (the list may be in a frame this script cannot reach)');
+      // Google Pay draws the list inside a frame from another address, which no extension page script can reach.
+      const framed = [...document.querySelectorAll('iframe')].some(visible);
+      throw new Error(framed ? 'Google Pay shows your payment methods inside a frame this script cannot work in: remove them by hand'
+        : 'found no payment methods with a “Remove” button');
     }
     if (state.opts.dryRun) {
       const names = buttons().map(nameOf);
@@ -2031,7 +2107,7 @@
   // Location sharing: "Stop" next to each person. Stopping deletes nothing.
   async function stopSharing() {
     const STOP = ['stop', 'stop sharing'];
-    const NOT = ['not sharing', "isn't sharing", "you're not sharing", 'no one can see your location'];
+    const NOT = ['not sharing', "isn't sharing", "you're not sharing", "aren't sharing", 'no one can see your location'];
     const buttons = () => visibleIn(findText(STOP, { root: mainRoot(), mode: 'exact' })).map(clickable).filter((b) => enabled(b) && !dialogs().some((d) => d.contains(b)));
     await waitFor(() => buttons().length || findText(NOT, { mode: 'includes' }).some(visible), 8000).catch(() => null);
     if (!buttons().length) {
@@ -2232,6 +2308,7 @@
             prev && prev.status === 'changed' && prev.detail === plain) {
           res.detail = `${res.detail}. The last run reported this same change: the choice may not be staying, or the page does not show it. Check it by hand`;
           res.repeat = true;
+          res.status = 'manual';
         }
         log(`  ${STATUS[res.status].text}${res.detail ? ': ' + res.detail : ''}`);
         if (res.seen) log(`  the page showed: ${res.seen}`);

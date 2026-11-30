@@ -107,8 +107,8 @@ Dry run, remember and skip processed topics and brands, keep the full log, and s
 | Gemini Apps: History | `myactivity.google.com/product/gemini` | **On** → **Turn off**. |
 | Apps with access to your account | `myaccount.google.com/connections` | Lists them. Never clicks "Remove access" (that is the "Remove all linked apps" task). |
 | Linked apps (removal) | `myaccount.google.com/linkedapps` | Each app's page → "Remove access" / "Delete link" / "Stop using Sign in with Google" → Confirm, back to the list. Carries on across the page loads. |
-| Other devices (removal) | `myaccount.google.com/device-activity` | Each device but the one marked "This device" → Sign out → confirm. |
-| Payment methods (removal) | `pay.google.com/gp/w/home/paymentmethods` | "Remove" next to each card → confirm. If the list is in a frame the script cannot reach, the step says so. |
+| Other devices (removal) | `myaccount.google.com/device-activity` | Finds this device: marked in the list, or else by opening each session's page (reading only) until one says so. Then each other session → Sign out → confirm. Nothing is signed out if none says it is this device. |
+| Payment methods (removal) | `pay.google.com/gp/w/home/paymentmethods` | "Remove" next to each card → confirm. Google Pay currently draws the list inside a frame the script cannot reach: the step then says so and you remove them by hand. |
 | Gmail security | `mail.google.com/mail/u/0/#settings/accounts`, `/fwdandpop`, `/chat`, `/general` | Removals ("delete", "Remove …" → OK) apply at once; every other change is saved with **Save Changes**, and the step carries on if Gmail reloads. |
 | Security review | `myaccount.google.com/security`, `/security-checkup` | Reads only. |
 | Location sharing (Max) | `myaccount.google.com/locationsharing` | "Stop" next to each person. |

@@ -19,7 +19,7 @@ const HOST = { 'myadcenter.google.com': 'mac', 'adssettings.google.com': 'ads', 
 
 // Serves the mock pages on the real hostnames. `inject` adds the script to every page, the way a
 // userscript manager would.
-async function mockGoogle(context, { inject = false, adsOff = false, noSearch = false, deleteOnly = false, deleteSwitch = false, ytOff = false, discover = false, noCurrent = false } = {}) {
+async function mockGoogle(context, { inject = false, adsOff = false, noSearch = false, deleteOnly = false, deleteSwitch = false, ytOff = false, discover = false, noCurrent = false, listUnmarked = false } = {}) {
   const events = [];
   await context.exposeFunction('__record', (json) => { events.push(JSON.parse(json)); });
   await context.route('**/*', (route) => route.abort()); // never touch the real internet
@@ -34,7 +34,7 @@ async function mockGoogle(context, { inject = false, adsOff = false, noSearch = 
     return route.fulfill({
       contentType: 'text/html; charset=utf-8',
       body: `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>mock</title></head><body><div id="main"></div>
-        <script>window.__flags = ${JSON.stringify({ adsOff, noSearch, deleteOnly, deleteSwitch, ytOff, discover, noCurrent })}</script>
+        <script>window.__flags = ${JSON.stringify({ adsOff, noSearch, deleteOnly, deleteSwitch, ytOff, discover, noCurrent, listUnmarked })}</script>
         <script src="/__mock.js"></script><script>(${page ? page.toString() : '() => {}'})()</script>
         ${inject ? '<script src="/__gad.js"></script>' : ''}</body></html>`,
     });
@@ -503,11 +503,13 @@ test('Secure Gmail’s settings: removals, then each setting saved, across Gmail
   assert.match(r.gmailsec_delegates.text, /Changed: removed 2: h\*\*\*@example\.com · a\*\*\*@example\.net/);
   assert.match(r.gmailsec_sendas.text, /Changed: removed 1: a\*\*\*@example\.org/);
   assert.match(r.gmailsec_fwd_addresses.text, /Changed: removed 1: b\*\*\*@example\.net/);
-  for (const id of ['gmailsec_forwarding', 'gmailsec_pop', 'gmailsec_chat', 'gmailsec_meet', 'gmailsec_vacation', 'gmailsec_language']) assert.equal(r[id].status, 'changed', id);
+  for (const id of ['gmailsec_pop', 'gmailsec_chat', 'gmailsec_meet', 'gmailsec_vacation', 'gmailsec_language']) assert.equal(r[id].status, 'changed', id);
+  // With its only address removed, Gmail shows no forwarding choice: nothing is forwarded.
+  assert.match(r.gmailsec_forwarding.text, /Already set: no forwarding address, so nothing is forwarded/);
   assert.equal(r.gmailsec_addons.status, 'manual');
   assert.deepEqual(removedEvents(events), ['gmail_delegates:helper@example.com', 'gmail_delegates:assistant@example.net',
     'gmail_sendas:alias@example.org', 'gmail_fwd_addresses:backup@example.net']);
-  assert.deepEqual(sets(events), { gmail_forwarding: 'off', gmail_pop: 'off', gmail_chat: 'off', gmail_meet: true, gmail_vacation: 'off', gmail_language: 'English (US)' });
+  assert.deepEqual(sets(events), { gmail_pop: 'off', gmail_chat: 'off', gmail_meet: 'hide', gmail_vacation: 'off', gmail_language: 'English (US)' });
   assert.deepEqual(decoys(events), [], 'never "edit info", never Cancel');
   const log = (await saved(page, 'savelog')).text;
   assert.match(log, /The page reloaded after the change, as it does/);
@@ -564,8 +566,28 @@ test('devices: when the page does not say which one is this device, nothing is s
   await configureAndStart(page, { tasks: ['devices'] });
   const r = await report(page);
   assert.equal(r.devices.status, 'manual');
-  assert.match(r.devices.text, /does not show which device is this one: nothing was signed out/);
+  assert.match(r.devices.text, /none of the 3 sessions says it is this device: nothing was signed out/);
   assert.deepEqual(removedEvents(events), []);
+  assert.deepEqual(decoys(events), []);
+  await context.close();
+});
+
+test('devices: when only a device’s own page says it is this one, each is opened to find it, then the others are signed out', async () => {
+  const context = await browser.newContext();
+  const events = await mockGoogle(context, { inject: true, listUnmarked: true });
+  await fakeUserscriptApi(context);
+  const page = await openMenu(context);
+  await configureAndStart(page, { tasks: ['devices'], dryRun: true });
+  const dry = await report(page);
+  assert.match(dry.devices.text, /would sign out 2: Pixel 9 · Windows PC/);
+  assert.deepEqual(removedEvents(events), [], 'a dry run only opens the pages');
+  await panel(page).locator('button[name="menu"]').click();
+  await configureAndStart(page, { tasks: ['devices'] });
+  await panel(page).locator('#step').waitFor();
+  const r = await report(page);
+  assert.match(r.devices.text, /2 signed out \(Pixel 9 · Windows PC\)/);
+  assert.deepEqual(removedEvents(events), ['device:Pixel 9', 'device:Windows PC']);
+  assert.deepEqual(decoys(events), [], 'never this device');
   await context.close();
 });
 
@@ -592,5 +614,10 @@ test('security review, location sharing at Max, and a report with a summary and 
   assert.match(log, /\nSummary\n- \d+ steps looked at/);
   assert.match(log, /\nRecommendations\n- /);
   assert.doesNotMatch(log, /me@example\.com/);
+  // Again: the live page's "You aren't sharing your real-time location with anyone".
+  await panel(page).locator('button[name="menu"]').click();
+  await configureAndStart(page, { level: 'max', tasks: [] });
+  await panel(page).locator('#step').waitFor();
+  assert.match((await report(page)).location_sharing.text, /Already set: you share your location with no one/);
   await context.close();
 });

@@ -15,6 +15,14 @@ From the feedback on 0.2.0 and the log of its first live run.
 - **Max** also turns off YouTube History's two subsettings (the videos you watch, your searches on YouTube) and stops **location sharing** with other people, and lists **Results about you** to set up by hand.
 - **The report starts with a summary** of the run and **recommendations** to make the account more private and more secure. Copy report and the saved log include both.
 
+### Fixed, from the dry run of these additions
+
+- **Gmail's forwarding, POP, Chat, Meet and vacation responder** were not found: options are now found by their own label among the tab's radio buttons, in the group that holds the setting's other choice, instead of under a section label. Meet is a pair of radio buttons. With no forwarding address, Gmail shows no forwarding choice: "nothing is forwarded". With POP off, neither "Enable POP" choice is ticked and there is no "Disable POP": "POP is disabled".
+- **Sign out of all other devices**: the device list does not mark this device. Each session's own page is now opened, reading only, until one says it is this device; the others are signed out only then, and nothing is signed out when none does. Sessions are told apart by their page's address, since many share a name.
+- **Payment methods**: Google Pay shows the list inside a frame no extension page script can reach. The step now says so and sends you to remove them by hand.
+- **Location sharing**: "You aren't sharing your real-time location with anyone" is read as already set.
+- **Face groups**: the script waits for the confirmation to appear and logs what the page showed if none does. A change that the last run already reported (so did not stay) now needs a manual check instead of counting as changed.
+
 ### Fixed, from the first live run
 
 - **YouTube History** was not turned off: the script now follows "Saving your watch history" to the history's controls page and uses its "Turn off" button.
