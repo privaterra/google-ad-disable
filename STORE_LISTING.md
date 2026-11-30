@@ -57,11 +57,13 @@ WHAT IT DOES
 • What Google uses for ads, limited: personalized ads on partner sites off in this browser; "Help advertisers select ads for you" off; your activity on sites and apps, your YouTube History and the areas where you've used Google no longer used for ads; the categories Google inferred about you (relationship status, education, household income…) switched off; the sensitive categories limited (alcohol, dating, gambling, pregnancy and parenting, weight loss); your name and photo kept out of ads; your phone number not used for ads.
 • Topics and brands (optional, while personalized ads stay on): "fewer ads" for every topic and brand My Ad Center lists for you, remembered so later runs only handle new ones.
 • Gemini: Gemini Apps history turned off, so new chats are not kept in your account.
+• Gmail smart features (optional): Gmail's and Google Workspace's smart features turned off, so your email, chats and calls are not used to personalize Gmail and Google's other products.
+• Google Photos face groups (optional): Face Groups turned off. Google then deletes your face groups and their labels, which is why this one only runs when you tick it.
 • Connected apps: lists the third-party apps and services with access to your account, so you can remove the ones you no longer use. It never removes anything itself.
 • Activity history, by level:
-  – Moderate: Web & App Activity, Search history and YouTube History deleted automatically after 3 months; contact info saved from interactions off; people cannot find you by your phone number.
-  – Max: everything in Moderate, and those histories and Timeline turned off.
-  – Both list the settings no extension can change for you (Chrome's third-party cookies, About me, YouTube privacy…), with where to find them.
+  – Moderate: Web & App Activity, Search history and YouTube History deleted automatically after 3 months; contact info saved from interactions off; people cannot find you by your phone number; YouTube subscriptions and saved playlists private; your birthday and gender visible to you only.
+  – Max: everything in Moderate, and those histories and Timeline turned off, and personalized recommendations in Search off.
+  – Both list the settings no extension can change for you (Chrome's third-party cookies, profile discovery…), with where to find them.
 
 HOW IT WORKS
 • Click the toolbar icon. It opens My Ad Center and a menu on the page: tick the tasks, pick a level, press Start.
@@ -75,7 +77,7 @@ HOW IT WORKS
 YOUR DATA
 • No server, no account, no analytics, no ads. Nothing is sent to the developer or to anyone else.
 • What it reads and remembers stays in your browser's storage. "Forget them" in the menu clears the database; removing the extension deletes everything.
-• It runs only on myadcenter.google.com, adssettings.google.com, myactivity.google.com and myaccount.google.com, and does nothing until you open its menu.
+• It runs only on myadcenter.google.com, adssettings.google.com, myactivity.google.com and myaccount.google.com, and on the settings pages of Gmail, Google Photos, YouTube and Search, and does nothing until you open its menu. In Gmail it only ever reads the settings, never your mail.
 • Open source under the MIT licence: https://github.com/privaterra/google-ad-disable
 
 GOOD TO KNOW
@@ -147,10 +149,10 @@ Used only when the user clicks the toolbar icon on a Google settings tab that wa
 Used together with activeTab, only in the case above: chrome.scripting.executeScript loads the extension's own packaged file google-ad-disable.js into the current tab. It never runs remote or dynamically built code.
 ```
 
-**Host permissions** (the content script's matches: `https://myadcenter.google.com/*`, `https://adssettings.google.com/*`, `https://myactivity.google.com/*`, `https://myaccount.google.com/*`)
+**Host permissions** (the content script's matches: `https://myadcenter.google.com/*`, `https://adssettings.google.com/*`, `https://myactivity.google.com/*`, `https://myaccount.google.com/*`, `https://mail.google.com/mail/u/*`, `https://photos.google.com/settings*`, `https://photos.google.com/u/*/settings*`, `https://www.youtube.com/account_privacy*`, `https://www.google.com/search-personalization*`)
 
 ```text
-The extension's single purpose is to change the user's Google Account ad and privacy settings, and those settings are on these four hosts: myadcenter.google.com (My Ad Center: personalized ads, topics, brands, sensitive categories, ad categories), adssettings.google.com (partner ad settings), myactivity.google.com (Web & App Activity, Search history, YouTube History, Timeline, Gemini history, auto-delete) and myaccount.google.com (shared endorsements, phone number, contact info, connected apps). The content script runs only there, not on Search, Gmail, YouTube or any other site, and stays idle until the user opens its menu. It needs to read the settings pages to find the controls and to click them.
+The extension's single purpose is to change the user's Google Account ad and privacy settings. Most are on four hosts: myadcenter.google.com (My Ad Center: personalized ads, topics, brands, sensitive categories, ad categories), adssettings.google.com (partner ad settings), myactivity.google.com (Web & App Activity, Search history, YouTube History, Timeline, Gemini history, auto-delete) and myaccount.google.com (shared endorsements, phone number, contact info, birthday and gender visibility, connected apps). Four privacy settings are only on another service's own settings page, and the matches are limited to those pages: Gmail's smart features (mail.google.com/mail/u/*: Gmail's settings are part of the inbox page, so the script is loaded there but stays idle and never reads mail), Google Photos face groups (photos.google.com/settings), YouTube's subscription and playlist privacy (www.youtube.com/account_privacy) and Search personalization (www.google.com/search-personalization). The content script stays idle until the user opens its menu. It needs to read the settings pages to find the controls and to click them.
 ```
 
 ### Remote code
@@ -167,7 +169,7 @@ The dashboard asks which kinds of user data the extension collects. Google count
 | Health information | No | The sensitive ad categories (for example weight loss) are switched to "limited" by name; nothing about you is read from them. |
 | Financial and payment information | No | |
 | Authentication information | No | It never reads passwords, cookies or login data. |
-| Personal communications | No | It does not open email, chats or Gemini conversations. |
+| Personal communications | No | It does not open email, chats or Gemini conversations. On Gmail it only reads the settings tab, and never records text from anywhere else in Gmail. |
 | Location | No | It only switches Timeline off; it never reads location history. |
 | Web history | No | It never reads your search, YouTube or browsing history; it only switches those histories off or sets their auto-delete period. |
 | User activity | No | It does not record your clicks, keystrokes or scrolling; it only makes its own clicks. |

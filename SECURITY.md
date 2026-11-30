@@ -11,9 +11,12 @@ By design it:
 - loads no remote code and uses no `eval`;
 - builds its panel without `innerHTML`, so page text is only ever shown as text;
 - runs only on `myadcenter.google.com`, `adssettings.google.com`, `myactivity.google.com` and
-  `myaccount.google.com`, and only links to `https` addresses on `google.com` and `youtube.com`;
+  `myaccount.google.com`, and on the settings pages of Gmail, Photos, YouTube and Search (the
+  script checks the address itself), and only links to `https` addresses on `google.com` and `youtube.com`;
+- in Gmail, never records text from outside the settings, so a failure report cannot carry your mail;
 - never deletes: every click that changes something goes through one function, which refuses any
-  control labelled delete, remove, clear or erase (tested);
+  control labelled delete, remove, clear or erase (tested). The one setting whose effect is a
+  deletion by Google, face groups in Google Photos, is its own task, off unless you tick it;
 - as an extension, asks for `storage`, `activeTab` and `scripting`, and nothing else.
 
 It has no runtime dependencies. The only library is Playwright, used by the tests.

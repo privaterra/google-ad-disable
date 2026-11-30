@@ -1,6 +1,6 @@
 # Installing google-ad-disable
 
-There are three ways to run the same script, `google-ad-disable.js`. The Chrome extension is the most convenient: a full run moves between Google's four settings sites (`myadcenter`, `adssettings`, `myactivity` and `myaccount` on `google.com`), and only the extension and the userscript carry on through those page loads without your help.
+There are three ways to run the same script, `google-ad-disable.js`. The Chrome extension is the most convenient: a full run moves between Google's four settings sites (`myadcenter`, `adssettings`, `myactivity` and `myaccount` on `google.com`), and the settings pages of Gmail, Photos, YouTube and Search when those steps are chosen, and only the extension and the userscript carry on through those page loads without your help.
 
 | | Chrome extension | Userscript | DevTools console |
 | --- | --- | --- | --- |
@@ -36,7 +36,8 @@ Chrome may show a banner about extensions in developer mode when it starts. That
 
 | Permission | Why |
 | --- | --- |
-| Read and change your data on `myadcenter.google.com`, `adssettings.google.com`, `myactivity.google.com` and `myaccount.google.com` | To work through Google's ad and account settings pages. It runs on no other site: not on Search, Gmail, YouTube or any other Google service. |
+| Read and change your data on `myadcenter.google.com`, `adssettings.google.com`, `myactivity.google.com` and `myaccount.google.com` | To work through Google's ad and account settings pages. |
+| Read and change your data on `mail.google.com`, `photos.google.com`, `www.youtube.com` and `www.google.com` | Only their settings pages: Gmail (`/mail/u/…`, whose settings are part of the inbox page: the script stays idle there and never reads your mail), `photos.google.com/settings`, `www.youtube.com/account_privacy` and `www.google.com/search-personalization`. Not Search results, YouTube videos or any other page. |
 | Storage | To keep the run in progress, the topics and brands handled, the run history and your options, in your browser only. |
 | Active tab and scripting | To load the script into one of those settings tabs that was already open when the extension was installed. |
 

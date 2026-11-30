@@ -3,6 +3,18 @@
 Notable changes to this project. Versions follow [semantic versioning](https://semver.org/).
 Each release on GitHub carries the section for its version.
 
+## [Unreleased]
+
+### Added
+
+- **Turn off Gmail smart features** (off by default): both Google Workspace smart features, then "Smart features in Gmail, Chat, and Meet" with Gmail's "Turn off and reload". The step carries on after the reload and reports the result.
+- **Turn off face groups in Google Photos** (off by default, because Google then deletes your face groups and their labels).
+- **YouTube privacy** (Moderate, Max): "Keep all my subscriptions private" and, where YouTube still shows it, "Keep all my saved playlists private".
+- **About me** (Moderate, Max): who can see your birthday and your gender set to "Only you". Work, education, places and contact info stay in the list to do by hand.
+- **Search personalization** (Max): "Personalized Recommendations in Search services" off, on `www.google.com/search-personalization` or, for accounts not moved yet, on My Activity.
+- The script now also runs on those settings pages: `mail.google.com/mail/u/*`, `photos.google.com/settings`, `www.youtube.com/account_privacy` and `www.google.com/search-personalization`. It checks the address itself, and in Gmail never records text from outside the settings.
+- YouTube's toggle buttons (`aria-pressed`) are read and switched like any other switch.
+
 ## [0.1.0]
 
 The first version: the engine of [fb-ad-disable](https://github.com/privaterra/fb-ad-disable) 1.8.1, with tasks for Google's ad and account settings. Written from Google's help pages and recent reporting (November 2026) and tested against mock pages built from them. **Not run on a live account yet.**

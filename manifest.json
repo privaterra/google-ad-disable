@@ -16,7 +16,12 @@
         "https://myadcenter.google.com/*",
         "https://adssettings.google.com/*",
         "https://myactivity.google.com/*",
-        "https://myaccount.google.com/*"
+        "https://myaccount.google.com/*",
+        "https://mail.google.com/mail/u/*",
+        "https://photos.google.com/settings*",
+        "https://photos.google.com/u/*/settings*",
+        "https://www.youtube.com/account_privacy*",
+        "https://www.google.com/search-personalization*"
       ],
       "js": ["google-ad-disable.js"],
       "run_at": "document_idle"

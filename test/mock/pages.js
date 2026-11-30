@@ -198,6 +198,102 @@ const pages = {
         m.el('a', { href: `https://myaccount.google.com/connections/link?app=${i}` }, m.span(name)),
         m.button('Remove access', () => m.rec('decoy', { what: `remove ${name}` })))));
   },
+
+  // About me: each detail's own page, with "Choose who can see your …" and the options.
+  'acc /birthday': () => window.mock.visibilityPage('about_birthday', 'Birthday', 'January 1, 1990', 'Choose who can see your birthday', 'anyone'),
+  'acc /gender': () => window.mock.visibilityPage('about_gender', 'Gender', 'Rather not say', 'Choose who can see your gender', 'only'),
+
+  // Search personalization: one switch, with a confirmation.
+  'www /search-personalization': () => {
+    const m = window.mock;
+    m.main().append(m.el('h1', null, m.span('Search personalization')),
+      m.el('div', { style: 'display:flex;justify-content:space-between;padding:6px' }, m.span('Personalized Recommendations in Search services'),
+        m.switchEl('Personalized Recommendations in Search services', m.store.get('search_personalization', true), (next, done) => {
+          if (next) { m.rec('decoy', { what: 'personalized results on' }); done(); return; }
+          m.confirm('Turn off personalized recommendations?', 'Turn off', () => { done(); m.store.set('search_personalization', false); m.rec('set', { id: 'search_personalization', value: false }); });
+        })),
+      m.el('a', { href: '#', onclick: () => m.rec('decoy', { what: 'search history link' }) }, m.span('Manage Search history')));
+  },
+
+  // ---- YouTube: Settings → Privacy ----------------------------------------------------
+  // Switches as YouTube draws them: toggle buttons with aria-pressed, saved as they are switched.
+  'yt /account_privacy': () => {
+    const m = window.mock;
+    const toggle = (id, label, on) => {
+      const b = m.el('tp-yt-paper-toggle-button', { role: 'button', tabindex: '0', 'aria-pressed': String(m.store.get(id, on)),
+        style: 'width:36px;height:20px;background:#ccc;display:inline-block', onclick: () => {
+          const next = b.getAttribute('aria-pressed') !== 'true';
+          b.setAttribute('aria-pressed', String(next)); m.store.set(id, next); m.rec('set', { id, value: next });
+        } });
+      return m.el('div', { style: 'display:flex;justify-content:space-between;padding:6px' }, m.el('div', null, m.span(label)), b);
+    };
+    m.main().append(m.el('h1', null, m.span('Privacy')),
+      m.el('h2', null, m.span('Playlists and subscriptions')),
+      toggle('youtube_playlists', 'Keep all my saved playlists private', true),
+      toggle('youtube_subscriptions', 'Keep all my subscriptions private', false),
+      m.el('h2', null, m.span('Ads on YouTube')),
+      m.el('a', { href: '#', onclick: () => m.rec('decoy', { what: 'youtube ads link' }) }, m.span('My Ad Center')));
+  },
+
+  // ---- Google Photos: Settings ---------------------------------------------------------
+  'photos /settings': () => {
+    const m = window.mock;
+    const row = (id, label, on, change) => m.el('div', { style: 'display:flex;justify-content:space-between;padding:6px' }, m.span(label),
+      m.switchEl(label, m.store.get(id, on), change || ((next, done) => { done(); m.store.set(id, next); m.rec('set', { id, value: next }); })));
+    const more = m.el('div', { hidden: '' },
+      row('photos_faces', 'Face Groups', true, (next, done) => {
+        if (next) { m.rec('decoy', { what: 'face groups on' }); done(); return; }
+        m.confirm('Turn off face groups?', 'Turn off', () => { done(); m.store.set('photos_faces', false); m.rec('set', { id: 'photos_faces', value: false }); });
+      }),
+      row('photos_pets', 'Show pets with people', true, (next, done) => { m.rec('decoy', { what: 'pets switch' }); done(); }));
+    m.main().append(m.el('h1', null, m.span('Settings')),
+      m.el('section', null, m.el('div', null, m.span('Group similar faces'), m.button('Show more', () => more.removeAttribute('hidden'))), more),
+      m.el('h2', null, m.span('Storage')),
+      m.button('Recover storage', () => m.rec('decoy', { what: 'recover storage' })));
+  },
+
+  // ---- Gmail: Settings → General ---------------------------------------------------------
+  // The settings are part of the inbox page (#settings/general). The Workspace smart features are
+  // in a dialog with its own Save; the checkbox needs "Save Changes", then Gmail reloads.
+  'mail /mail/u/0': () => {
+    const m = window.mock;
+    const draw = () => {
+      if (location.hash !== '#settings/general') {
+        m.main().replaceChildren(m.el('h1', null, m.span('Inbox')), m.el('a', { href: '#settings/general' }, m.span('See all settings')));
+        return;
+      }
+      const smart = m.el('input', { type: 'checkbox', id: 'smart' });
+      smart.checked = m.store.get('gmail_smart', true);
+      smart.addEventListener('change', () => {
+        if (smart.checked) { m.rec('decoy', { what: 'smart features on' }); return; }
+        const d = m.dialog('Smart features', m.el('p', null, m.span('To turn off smart features, Gmail needs to reload.')),
+          m.button('Cancel', () => { d.remove(); smart.checked = true; }),
+          m.button('Turn off and reload', () => {
+            d.remove(); m.store.set('gmail_smart', false); m.rec('set', { id: 'gmail_smart', value: false });
+            setTimeout(() => location.reload(), 50);
+          }));
+      });
+      const workspace = () => {
+        const d = m.dialog('Google Workspace smart features',
+          ...[['gmail_workspace', 'Smart features in Google Workspace'], ['gmail_other', 'Smart features in other Google products']].map(([id, label]) =>
+            m.el('div', { style: 'display:flex;justify-content:space-between;padding:6px' }, m.span(label), m.switchEl(label, m.store.get(id, true), (next, done) => { done(); d.dataset[id] = String(next); }))),
+          m.button('Cancel', () => d.remove()),
+          m.button('Save', () => {
+            for (const id of ['gmail_workspace', 'gmail_other']) if (d.dataset[id] != null) { m.store.set(id, d.dataset[id] === 'true'); m.rec('set', { id, value: d.dataset[id] === 'true' }); }
+            d.remove();
+          }));
+      };
+      m.main().replaceChildren(m.el('h1', null, m.span('Settings')),
+        m.el('table', null,
+          m.el('tr', null, m.el('td', null, m.span('Smart Compose:')), m.el('td', null, m.el('label', null, m.el('input', { type: 'checkbox' }), m.span('Writing suggestions on'))))),
+        m.el('table', null,
+          m.el('tr', null, m.el('td', null, m.span('Smart features:')), m.el('td', null, smart, m.el('label', { for: 'smart' }, 'Turn on smart features in Gmail, Chat, and Meet'))),
+          m.el('tr', null, m.el('td', null, m.span('Google Workspace smart features:')), m.el('td', null, m.el('span', { role: 'link', tabindex: '0', onclick: workspace }, 'Manage Workspace smart feature settings')))),
+        m.el('div', null, m.el('button', { onclick: () => m.rec('saved', {}) }, 'Save Changes'), m.el('button', { onclick: () => m.rec('decoy', { what: 'cancel' }) }, 'Cancel')));
+    };
+    window.addEventListener('hashchange', draw);
+    draw();
+  },
 };
 
 module.exports = { pages };

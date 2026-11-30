@@ -121,5 +121,27 @@
     render();
   }
 
-  window.mock = { el, span, rec, main, flags, store, button, dialog, closeAll, menu, switchEl, confirm, gotIt, historyPage };
+  // A detail of the profile (birthday, gender) and who can see it: radios, then Save.
+  function visibilityPage(id, title, value, question, initial) {
+    const draw = () => {
+      const now = store.get(id, initial);
+      let picked = now;
+      const radio = (key, label) => {
+        const r = el('div', { role: 'radio', tabindex: '0', 'aria-checked': String(picked === key), onclick: () => {
+          if (key !== 'only') rec('decoy', { what: `${id} visible to ${key}` });
+          picked = key;
+          r.parentElement.querySelectorAll('[role="radio"]').forEach((x) => x.setAttribute('aria-checked', String(x === r)));
+        } }, span(label));
+        return r;
+      };
+      main().replaceChildren(el('h1', null, span(title)), el('p', null, span(value)),
+        el('h2', null, span(question)),
+        el('div', { role: 'radiogroup' }, radio('only', 'Only you'), radio('anyone', 'Anyone')),
+        button('Cancel', () => draw()),
+        button('Save', () => { if (picked !== now) { store.set(id, picked); rec('set', { id, value: picked }); } draw(); }));
+    };
+    draw();
+  }
+
+  window.mock = { el, span, rec, main, flags, store, button, dialog, closeAll, menu, switchEl, confirm, gotIt, historyPage, visibilityPage };
 })();
