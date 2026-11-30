@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google Ad Disable & Privacy Hardener
 // @namespace    https://github.com/privaterra/google-ad-disable
-// @version      0.1.0
+// @version      0.2.0
 // @description  Turn off personalized ads, limit what Google uses for ads, and tighten your Google Account activity and privacy settings from one menu.
 // @license      MIT
 // @homepageURL  https://github.com/privaterra/google-ad-disable
@@ -10,6 +10,11 @@
 // @match        https://adssettings.google.com/*
 // @match        https://myactivity.google.com/*
 // @match        https://myaccount.google.com/*
+// @match        https://mail.google.com/mail/u/*
+// @match        https://photos.google.com/settings*
+// @match        https://photos.google.com/u/*/settings*
+// @match        https://www.youtube.com/account_privacy*
+// @match        https://www.google.com/search-personalization*
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_deleteValue
@@ -36,7 +41,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.1.0';
+  const VERSION = '0.2.0';
   const TAG = '[google-ad-disable]';
   const KEY = 'gAdDisableState';
   const MEMORY_KEY = 'gAdDisableItems';
@@ -44,13 +49,27 @@
   const PREFS_KEY = 'gAdDisablePrefs';
   const BACKUP_FORMAT = 1;
 
-  // The Google Account settings sites the script works on. Nowhere else.
+  // The pages the script works on. Nowhere else: the four Google Account settings sites, and on
+  // the other services only their settings pages. Gmail's settings are a part of the inbox page
+  // (#settings/general), so on Gmail it is the inbox page.
   const HOSTS = /^(myadcenter|adssettings|myactivity|myaccount)\.google\.com$/;
+  const ELSEWHERE = {
+    'mail.google.com': /^\/mail\/u\/\d+\/?$/,
+    'photos.google.com': /^(\/u\/\d+)?\/settings(\/|$)/,
+    'www.youtube.com': /^\/account_privacy\/?$/,
+    'www.google.com': /^\/search-personalization\/?$/,
+  };
+  const allowed = (loc) => HOSTS.test(loc.hostname) ||
+    (Object.prototype.hasOwnProperty.call(ELSEWHERE, loc.hostname) && ELSEWHERE[loc.hostname].test(loc.pathname));
 
   if (window.top !== window) return;
   if (window.__gAdDisable) { window.__gAdDisable.open(); return; }
-  if (!HOSTS.test(location.hostname)) {
-    alert('google-ad-disable: open https://myadcenter.google.com (signed in to your Google Account) and run this script there.');
+  if (!allowed(location)) {
+    // The extension and the userscript are loaded on all of Gmail (its settings are part of the inbox
+    // page), so most Gmail pages are not ones to work on: stay silent there. Only someone pasting the
+    // script into the console on the wrong page is told where to go.
+    const managed = (typeof chrome !== 'undefined' && !!(chrome.runtime && chrome.runtime.id)) || typeof GM_getValue === 'function';
+    if (!managed) alert('google-ad-disable: open https://myadcenter.google.com (signed in to your Google Account) and run this script there.');
     return;
   }
 
@@ -81,6 +100,10 @@
     next: { en: ['next'] },
     unavailable: { en: ['something went wrong', 'try again later', "this page isn't available", 'unusual traffic'] },
     // My Ad Center pages, once personalized ads are off.
+    // My Activity's product pages (2026) say whether a history is kept: "Not saving your YouTube history".
+    notSaving: { en: ['not saving*'] },
+    saving: { en: ['saving your*', 'saving activity*', 'saving*'] },
+    notApplicable: { en: ['auto-delete (not applicable)', 'not applicable'] },
     adsOff: { en: ['personalized ads are off', 'personalized ads is off', 'turn on personalized ads', "your ads aren't personalized"] },
   };
   const LANG = (document.documentElement.lang || 'en').slice(0, 2).toLowerCase();
@@ -97,7 +120,11 @@
     { id: 'topics', on: false, heavy: true, label: 'Topics and brands: fewer ads (experimental)',
       hint: 'Only while personalized ads stay on: picks “fewer ads” for every topic and brand My Ad Center lists for you. Remembered, so later runs only handle new ones.' },
     { id: 'ai', on: true, label: 'Turn off Gemini history',
-      hint: 'Gemini Apps → History: Off, so new chats are not kept in your account or used to improve Google’s AI. Lists the AI settings you have to change by hand (smart features in Gmail, Personal Intelligence).' },
+      hint: 'Gemini Apps → History: Off, so new chats are not kept in your account or used to improve Google’s AI. Lists the AI settings you have to change by hand (Personal Intelligence, and Gmail’s smart features unless the next task is ticked).' },
+    { id: 'gmail', on: false, label: 'Turn off Gmail smart features',
+      hint: 'Gmail → Settings → General: “Smart features” off, and both Google Workspace smart features off, so Google does not use your email, chats and video calls to personalize Gmail, Chat, Meet and its other products. Also turns off the inbox tabs (Promotions, Social…), Smart Compose, smart replies, package tracking and trip and bill cards: the inbox goes back to one list. Gmail reloads itself after the change. For the first account signed in in this browser.' },
+    { id: 'faces', on: false, label: 'Turn off face groups in Google Photos',
+      hint: 'Google Photos → Settings → Group similar faces: Face Groups off, so Photos stops recognizing and grouping the faces in your photos. Google then deletes your face groups, the face models and the names you gave them; your photos are not touched. This is the one task that makes Google delete something you made, which is why it is off unless you tick it.' },
     { id: 'connections', on: true, label: 'List apps with access to your account',
       hint: 'Reads the third-party apps and services connected to your Google Account and lists them in the report, with a link to remove the ones you no longer use. Changes nothing.' },
   ];
@@ -106,9 +133,9 @@
     { id: 'default', label: 'Default',
       hint: 'Leave your activity history and account privacy settings exactly as they are.' },
     { id: 'moderate', label: 'Moderate',
-      hint: 'Web & App Activity, Search history and YouTube History deleted automatically after 3 months · contact info saved from interactions off · people cannot find you by your phone number. Features that use your history keep working.' },
+      hint: 'Web & App Activity, Search history and YouTube History deleted automatically after 3 months · contact info saved from interactions off · people cannot find you by your phone number · your YouTube subscriptions and saved playlists private · About me: birthday, gender and other profile details visible to you only. Features that use your history keep working.' },
     { id: 'max', label: 'Max',
-      hint: 'Everything in Moderate, and Web & App Activity, Search history, YouTube History and Timeline turned off (paused: nothing is deleted). Recommendations and history-based features stop. Also lists the settings to tighten by hand.' },
+      hint: 'Everything in Moderate, and Web & App Activity, Search history, YouTube History and Timeline turned off (paused: nothing is deleted) · personalized results and recommendations in Search off. Recommendations and history-based features stop. Also lists the settings to tighten by hand.' },
   ];
 
   // How a setting is changed:
@@ -127,10 +154,11 @@
   const AD_LIMITS = [
     { id: 'ad_partner_sites', title: 'Personalized ads on partner sites (this browser)', url: ADSET + '/partnerads', kind: 'switch', value: false,
       row: ['get personalized ads when you visit sites that partner with google', 'personalized ads on partner sites'], optional: true,
-      gone: 'not shown: it is off when personalized ads are off', manual: 'Ad settings → Partner ad settings → switch off personalized ads on partner sites, then confirm.' },
+      gone: 'not shown: it is off when personalized ads are off', notWhileOff: true,
+      manual: 'Ad settings → Partner ad settings → switch off personalized ads on partner sites, then confirm. The page first checks the ad cookie on googleads.g.doubleclick.net: if an ad blocker stops that, “This site can’t be reached” shows for a moment, or the page does not load.' },
     { id: 'ad_help_advertisers', title: 'Help advertisers select ads for you', url: ADSET + '/partnerads', kind: 'switch', value: false,
       row: ['help advertisers select ads for you'], optional: true,
-      gone: 'not shown for your account', manual: 'Ad settings → Partner ad settings → Related Google account controls → switch off “Help advertisers select ads for you”, then confirm.' },
+      gone: 'not shown for your account', notWhileOff: true, manual: 'Ad settings → Partner ad settings → Related Google account controls → switch off “Help advertisers select ads for you”, then confirm.' },
     { id: 'ad_activity', title: 'Activity used to personalize ads', url: MAC + '/controls', kind: 'custom', custom: 'adActivity',
       manual: 'My Ad Center → Manage privacy → under “Activity used to personalize ads”, switch off activity on sites and apps, YouTube History and areas where you’ve used Google.' },
     { id: 'ad_categories', title: 'Categories used to show you ads', url: MAC + '/controls', kind: 'custom', custom: 'adCategories',
@@ -139,7 +167,7 @@
       manual: 'My Ad Center → Customize ads → Sensitive → switch on “limit” for alcohol, dating, gambling, pregnancy and parenting, and weight loss.' },
     { id: 'ad_endorsements', title: 'Your name and photo in ads (shared endorsements)', url: ACC + '/shared-endorsements', kind: 'switch', value: false,
       row: ['based upon my activity, google may show my profile name', 'shared endorsements in ads', 'show my profile name, profile photo, and activity'],
-      confirm: ['save', 'done'], optional: true, gone: 'not shown for your account',
+      confirm: ['save', 'done'], optional: true, gone: 'Google says this setting is not available for your account',
       manual: 'Google Account → People & sharing → Share recommendations in ads → untick the box, then Save.' },
     { id: 'ad_phone', title: 'Phone number used for ads', url: ACC + '/phone', kind: 'switch', value: false, phone: true,
       row: ['better ads & google services', 'better ads and google services', 'use your phone number for ads'], optional: true,
@@ -160,16 +188,51 @@
   ];
   const AI_BY_HAND = [
     { id: 'ai_workspace', title: 'AI: smart features in Gmail, Chat and Meet', url: 'https://mail.google.com/mail/u/0/#settings/general',
-      manual: 'Gmail → Settings → See all settings → General: untick “Turn on smart features in Gmail, Chat, and Meet”, then “Manage Workspace smart feature settings” → switch both off → Save. This also turns off Gmail’s inbox tabs and smart suggestions.' },
+      manual: 'Tick “Turn off Gmail smart features” in the menu to have this done, or: Gmail → Settings → See all settings → General: “Manage Workspace smart feature settings” → switch both off → Save, then untick “Turn on smart features in Gmail, Chat, and Meet” → Turn off and reload. This also turns off Gmail’s inbox tabs and smart suggestions.' },
     { id: 'ai_personal', title: 'AI: Gemini Personal Intelligence and connected apps', url: 'https://gemini.google.com/',
       manual: 'Gemini → Settings: check that Personal Intelligence and connected apps (Gmail, Drive, Photos…) are off unless you want Gemini to read them. They are off unless you turned them on.' },
   ];
+
+  // Gmail → Settings → General. The Workspace smart features are two switches in a dialog of
+  // their own, saved by its own Save; the Gmail checkbox is saved by the page's "Save Changes",
+  // after which Gmail asks to reload.
+  const GMAIL_URL = 'https://mail.google.com/mail/u/0/#settings/general';
+  const GMAIL = {
+    id: 'gmail_smart', title: 'Gmail: smart features', url: GMAIL_URL, kind: 'custom', custom: 'gmailSmart',
+    manual: 'Gmail → Settings (gear) → See all settings → General: “Manage Workspace smart feature settings” → switch off both → Save; then untick “Turn on smart features in Gmail, Chat, and Meet” → “Turn off and reload”.',
+    checkbox: { name: 'Smart features in Gmail, Chat and Meet', row: ['turn on smart features in gmail, chat, and meet', 'turn on smart features in gmail, chat and meet', 'smart features in gmail, chat, and meet', 'turn on smart features'] },
+    manage: ['manage workspace smart feature settings', 'manage google workspace smart feature settings', 'manage smart feature settings'],
+    workspace: [
+      { name: 'Smart features in Google Workspace', row: ['smart features in google workspace', 'smart features in workspace'] },
+      { name: 'Smart features in other Google products', row: ['smart features in other google products', 'smart features in other products'] },
+    ],
+    saveChanges: ['save changes'],
+    reload: ['turn off and reload', 'save and reload'],
+  };
+
+  const PHOTOS_URL = 'https://photos.google.com/settings';
+  const FACES = { id: 'photos_faces', title: 'Google Photos: face groups', url: PHOTOS_URL, kind: 'switch', value: false,
+    row: ['face groups', 'face grouping'], reveal: { near: ['group similar faces'], open: ['show more', 'see more'] }, confirm: ['turn off'], optional: true,
+    gone: 'face grouping is not offered for your account or in your country',
+    manual: 'Google Photos → Settings → next to “Group similar faces”, Show more → switch off “Face Groups”, then “Turn off”. Google deletes your face groups, the face models and the names you gave them.' };
 
   // Account privacy, by level.
   const WAA = [MYA + '/activitycontrols/webandapp', ACC + '/activitycontrols'];
   const SEARCH = [MYA + '/search-services/settings'];
   const YOUTUBE = [MYA + '/activitycontrols/youtube', ACC + '/activitycontrols'];
-  const TIMELINE = [MYA + '/activitycontrols/location', ACC + '/activitycontrols'];
+  // myactivity.google.com/activitycontrols/location is gone (404) since Timeline moved to devices.
+  const TIMELINE = [ACC + '/activitycontrols'];
+  const YT_PRIVACY = 'https://www.youtube.com/account_privacy';
+  // Google's help now links the first; accounts not moved to the 2026 Search settings yet have the second.
+  const SEARCH_PERS = ['https://www.google.com/search-personalization', MYA + '/search-personalization'];
+  // "Only you": never less private than whatever it replaces.
+  const ONLY_YOU = ['only you', 'only visible to you'];
+  const ABOUT = [
+    { id: 'birthday', name: 'Birthday', urls: [ACC + '/birthday'],
+      row: ['choose who can see your birthday', 'who can see your birthday'] },
+    { id: 'gender', name: 'Gender', urls: [ACC + '/gender'],
+      row: ['choose who can see your gender', 'who can see your gender'] },
+  ];
   const SEARCH_GONE = 'Search history is still part of Web & App Activity on this account, which is set above';
   const PRIVACY = [
     { id: 'waa_autodelete', title: 'Web & App Activity: auto-delete', urls: WAA, kind: 'autodelete', row: ['web & app activity'], moderate: 3, max: 3 },
@@ -188,28 +251,42 @@
     { id: 'phone_discovery', title: 'People can find you by your phone number', urls: [ACC + '/phone'], kind: 'switch', phone: true,
       row: ['let people find you by phone number', 'help others discover you by phone number', 'find you by your phone number'],
       optional: true, gone: 'no phone number on the account, or the option is not shown', moderate: false, max: false },
+    // YouTube → Settings → Privacy. Saved as soon as they are switched.
+    { id: 'youtube_subscriptions', title: 'YouTube: keep your subscriptions private', urls: [YT_PRIVACY], kind: 'switch',
+      row: ['keep all my subscriptions private', 'keep my subscriptions private'], optional: true,
+      gone: 'not shown: you may have no YouTube channel yet, so there is nothing public to hide',
+      moderate: true, max: true },
+    { id: 'youtube_playlists', title: 'YouTube: keep your saved playlists private', urls: [YT_PRIVACY], kind: 'switch',
+      row: ['keep all my saved playlists private', 'keep my saved playlists private'], optional: true,
+      gone: 'not shown: YouTube now sets the privacy of each playlist on the playlist itself',
+      moderate: true, max: true },
+    // About me: who can see each detail of your profile. "Only you" is never less private than what it replaces.
+    ...ABOUT.map((f) => ({ id: 'about_' + f.id, title: `About me: ${f.name}`, urls: f.urls, kind: 'choice',
+      row: f.row, steps: f.steps, optional: true, gone: f.gone || `no ${f.name.toLowerCase()} on your profile, or it has no visibility setting`,
+      manual: `Google Account → Personal info → ${f.name} → who can see it: “Only you”.`, moderate: ONLY_YOU, max: ONLY_YOU })),
+    { id: 'search_personalization', title: 'Personalized recommendations in Search', urls: SEARCH_PERS, kind: 'switch',
+      row: ['personalize search', 'personalized recommendations in search services', 'personalized recommendations in search', 'personalized results in search', 'personalized results', 'personal results'],
+      optional: true, gone: 'not offered for your account',
+      manual: 'google.com/search-personalization → switch off “Personalize Search” (in your Google Account: Data & privacy → Personalized Recommendations in Search services). Nothing is deleted.', max: false },
   ];
   // What no script can change from these pages: listed in the report, with where to do it.
   const BY_HAND = [
+    { id: 'about_other', title: 'About me: work, education, places and contact info', url: ACC + '/profile', moderate: true, max: true,
+      manual: 'Google Account → Personal info → Go to About me: for work, education, places lived and contact info, set who can see each one to “Only you”. Birthday and gender are set above.' },
     { id: 'chrome_cookies', title: 'Chrome: block third-party cookies', url: '', moderate: true, max: true,
       manual: 'In Chrome: Settings → Privacy and security → Third-party cookies → “Block third-party cookies” (chrome://settings/cookies). Web pages and this script cannot open Chrome’s own settings.' },
-    { id: 'about_me', title: 'About me: what others see', url: 'https://aboutme.google.com/', moderate: true, max: true,
-      manual: 'Google Account → Personal info → Choose what others see → About me: set birthday, gender, contact info, work, education and places to “Only you”.' },
-    { id: 'search_personalization', title: 'Personalized recommendations in Search', url: 'https://www.google.com/search-personalization', max: true,
-      manual: 'Google Account → Data & privacy → Personalization settings → switch off “Personalized Recommendations in Search services” (older accounts: “Personal results in Search”).' },
     { id: 'profile_discovery', title: 'Profile discovery', url: ACC + '/personal-info', max: true,
       manual: 'Google Account → Personal info → Your profiles → See profiles → Profile discovery settings → switch off “Profile discovery”.' },
-    { id: 'youtube_privacy', title: 'YouTube: private subscriptions and playlists', url: 'https://www.youtube.com/account_privacy', max: true,
-      manual: 'YouTube → Settings → Privacy: tick “Keep all my subscriptions private” and “Keep all my saved playlists private”.' },
     { id: 'activity_verification', title: 'My Activity: extra verification', url: MYA + '/myactivity', max: true,
       manual: 'My Activity → “Manage My Activity verification” → “Require extra verification” → Save, so your full history needs your password to view.' },
     { id: 'photos_faces', title: 'Google Photos: face groups', url: 'https://photos.google.com/settings', max: true,
-      manual: 'If you do not want Google Photos to group faces: Photos → Settings → Group similar faces → switch off “Face Groups”. This deletes your face groups and labels.' },
+      manual: 'If you do not want Google Photos to group faces: tick “Turn off face groups in Google Photos” in the menu, or Photos → Settings → next to “Group similar faces”, Show more → switch off “Face Groups”. This deletes your face groups and labels.' },
   ];
 
   // Every setting label, so that reading one row never runs into the next.
   const ROWS = [...ADS_OFF.row, ...AD_LIMITS.flatMap((x) => x.row || []), ...AD_ACTIVITY.flatMap((x) => x.row),
-    ...AI.flatMap((x) => x.row), ...PRIVACY.flatMap((x) => x.row), 'auto-delete'];
+    ...AI.flatMap((x) => x.row), ...PRIVACY.flatMap((x) => x.row), ...FACES.row, ...GMAIL.checkbox.row,
+    ...GMAIL.workspace.flatMap((x) => x.row), 'auto-delete'];
 
   // ---------------------------------------------------------------------------
   // State (survives page loads) and storage
@@ -291,6 +368,9 @@
       .filter((r) => r && typeof r === 'object' && ['changed', 'already', 'dry', 'manual', 'info'].includes(r.status))
       .map((r) => ({ ...r, url: safeUrl(r.url) }));
     st.log = (Array.isArray(st.log) ? st.log : []).filter((x) => typeof x === 'string').slice(-20000);
+    // What a step left for itself across Gmail's reload: only the key this script writes.
+    const carried = st.carry && typeof st.carry === 'object' && !Array.isArray(st.carry) && Object.prototype.hasOwnProperty.call(st.carry, 'gmail_smart') ? st.carry.gmail_smart : null;
+    st.carry = carried && typeof carried === 'object' && typeof carried.detail === 'string' ? { gmail_smart: { detail: carried.detail.slice(0, 300) } } : {};
     st.records = (Array.isArray(st.records) ? st.records : []).filter((r) => r && typeof r === 'object').slice(0, 5000);
     for (const key of ['alias', 'renav', 'alt', 'altSeen', 'altWhy', 'renavAt', 'reloads', 'adv']) {
       if (st[key] != null && (typeof st[key] !== 'object' || Array.isArray(st[key]))) st[key] = {};
@@ -356,7 +436,11 @@
       return !!at && d.contains(at);
     });
   }
-  const topLayer = () => dialogs().filter(inFront).pop() || null;
+  // A "dialog" holding nothing but links is a side menu (My Activity draws its navigation that way),
+  // not a pop-up waiting for an answer: it never counts as the one in front.
+  const answerable = (d) => d.getAttribute('aria-modal') === 'true' ||
+    !!d.querySelector('[role="button"],button,[role="switch"],[role="radio"],[role="checkbox"],[role="menuitem"],input,select');
+  const topLayer = () => dialogs().filter((d) => inFront(d) && answerable(d)).pop() || null;
   // The same test for a control or a row: is it what a person would see and click there, or is it
   // covered by something drawn over it? A pop-up can leave covered pages in the document.
   const shown = (el) => visible(el) && inFront(el.closest('[role="button"],button,a,[role="link"]') || el);
@@ -418,8 +502,8 @@
 
   // The label of a setting: for each wording in turn an exact match, then one that starts
   // with it, then one that contains it. A heading or a description never wins over the row.
-  function findRow(needles) {
-    for (const mode of ['exact', 'starts', 'includes']) {
+  function findRow(needles, modes = ['exact', 'starts', 'includes']) {
+    for (const mode of modes) {
       for (const n of needles) {
         const el = findText([n], { mode })[0];
         if (el) return el;
@@ -481,6 +565,8 @@
 
   // Clicks a row and reports whether a new dialog or page opened.
   async function openRow(el) {
+    const label = say(el);
+    if (DESTRUCTIVE.test(label)) throw new Error(`refused to click “${label}”: it deletes or removes something`);
     const before = dialogs().length + '|' + location.href;
     const url = location.href;
     const added = [];
@@ -500,7 +586,8 @@
 
   const OPTION_SEL = '[role="radio"],[role="menuitemradio"],[role="option"],[role="menuitem"],[role="checkbox"],label';
   const GROUP_SEL = '[role="dialog"],[role="menu"],[role="listbox"],[role="radiogroup"]';
-  const SWITCH_SEL = '[role="switch"],[role="checkbox"],input[type="checkbox"]';
+  // YouTube's settings switches are toggle buttons: aria-pressed, or a `checked` attribute.
+  const SWITCH_SEL = '[role="switch"],[role="checkbox"],input[type="checkbox"],tp-yt-paper-toggle-button';
 
   const floating = (el) => {
     for (let p = el; p && p !== document.body; p = p.parentElement) {
@@ -587,7 +674,11 @@
     return true;
   }
 
-  const switchOn = (sw) => (sw.matches('input') ? sw.checked : sw.getAttribute('aria-checked') === 'true');
+  const switchOn = (sw) => {
+    if (sw.matches('input')) return sw.checked;
+    const v = sw.getAttribute('aria-checked') ?? sw.getAttribute('aria-pressed');
+    return v != null ? v === 'true' : sw.hasAttribute('checked') || sw.hasAttribute('active');
+  };
   const switchesIn = (root) => [...root.querySelectorAll(SWITCH_SEL)].filter(visible);
 
   // The switch that belongs to the row containing `el`, if there is one: first the only switch
@@ -613,15 +704,22 @@
       (sw.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => (document.getElementById(id) || {}).textContent || '').join(' ');
     if (clip(named, 160).length > 3) return clip(named, 160);
     for (let p = sw.parentElement, i = 0; p && p !== document.body && i < 12; p = p.parentElement, i++) {
-      if (clip(p.textContent, 400).length > 5) return clip(p.textContent, 160);
+      if (clip(p.textContent, 400).length > 5) return clip(spacedText(p), 160);
     }
     return '';
   }
+  // The text of an element with its pieces kept apart ("Face Groups · See photos…", not "Face GroupsSee photos…").
+  function spacedText(el) {
+    const parts = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) { const x = clip(n.nodeValue, 200); if (x) parts.push(x); }
+    return parts.join(' · ');
+  }
 
-  async function setSwitch(sw, on) {
+  async function setSwitch(sw, on, title) {
     const detail = on ? 'On' : 'Off';
     if (switchOn(sw) === on) return { status: 'already', detail };
-    act(sw, `turn ${detail.toLowerCase()} “${say(sw) || 'switch'}”`);
+    act(sw, `turn ${detail.toLowerCase()} “${say(sw) || clip(switchLabel(sw), 60) || title || 'switch'}”`);
     await settle();
     return { status: 'changed', detail };
   }
@@ -772,13 +870,16 @@
   // email addresses and long numbers removed.
   // `front`: only what a person sees there now (or would after scrolling), not the covered pages
   // of a pop-up: under an opened entry lies its whole list, which would fill the snapshot.
-  function snapshot(front) {
-    const layer = topLayer();
+  function snapshot(front, pageOnly) {
+    // In Gmail only the settings are ever read: never the inbox, which holds your email.
+    if (location.hostname === 'mail.google.com' && !/^#settings\//.test(location.hash)) return `Gmail page ${location.hash.split('/')[0] || ''}, not its settings: not recorded`;
+    const layer = pageOnly ? null : topLayer();
     const root = layer || document.querySelector('[role="main"]') || document.body;
     const KIND = '[role]:not([role="main"]):not([role="dialog"]):not([role="none"]):not([role="presentation"]),a,button,h1,h2,h3,h4,label';
     const texts = [];
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    for (let n = walker.nextNode(); n && texts.length < 60; n = walker.nextNode()) {
+    const textAllowed = location.hostname !== 'mail.google.com';
+    for (let n = textAllowed ? walker.nextNode() : null; n && texts.length < 60; n = walker.nextNode()) {
       const el = n.parentElement;
       const text = clip(n.nodeValue, 70);
       if (text.length < 3 || !el || /^(SCRIPT|STYLE|NOSCRIPT)$/.test(el.tagName) || !visible(el)) continue;
@@ -787,16 +888,19 @@
       const kind = holder ? `‹${holder.getAttribute('role') || holder.tagName.toLowerCase()}›` : '';
       if (!texts.some((x) => x.startsWith(text))) texts.push(text + kind);
     }
-    if (front && texts.length < 3) return snapshot(); // nothing passes for "in front": show everything
-    const named = [...root.querySelectorAll('[role="button"][aria-label],button[aria-label],a[aria-label]')].filter(visible).slice(0, 8)
+    if (front && texts.length < 3) return snapshot(null, pageOnly); // nothing passes for "in front": show everything
+    const named = [...root.querySelectorAll('[role="button"][aria-label],button[aria-label],a[aria-label]')].filter(visible)
+      .filter((el) => !/^google account\b/i.test(el.getAttribute('aria-label') || '')).slice(0, 8)
       .map((el) => `button “${clip(el.getAttribute('aria-label'), 30)}”`);
-    const controls = [...root.querySelectorAll('[role="radio"],[role="menuitemradio"],[role="switch"],[role="checkbox"],input[type="checkbox"],input[type="radio"]')]
+    const controls = [...root.querySelectorAll(`[role="radio"],[role="menuitemradio"],input[type="radio"],${SWITCH_SEL}`)]
       .filter(visible).slice(0, 15)
       // An option that carries its own text is named by it; a bare switch by the label next to it.
-      .map((el) => `${el.getAttribute('role') || el.type} ${(el.matches('input') ? el.checked : el.getAttribute('aria-checked') === 'true') ? 'on' : 'off'} “${
+      .map((el) => `${el.getAttribute('role') || el.type || el.tagName.toLowerCase()} ${switchOn(el) ? 'on' : 'off'} “${
         clip(el.getAttribute('aria-label') || (/^(radio|menuitemradio|option)$/.test(el.getAttribute('role') || '') && el.textContent) || switchLabel(el), 40)}”`);
-    return `${layer ? 'pop-up on' : 'page'} ${location.pathname}${location.search} | text: ${texts.join(' · ')} | controls: ${[...controls, ...named].join(', ') || 'none'}`
-      .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[email]').replace(/\+?\d[\d\s().-]{6,}\d/g, '[number]').slice(0, 2500);
+    // A pop-up with no controls of its own (a side menu) says little: the page under it is added.
+    const under = layer && !controls.length ? ' || under it: ' + snapshot(front, true) : '';
+    return (`${layer ? 'pop-up on' : 'page'} ${location.pathname}${location.search} | text: ${texts.join(' · ')} | controls: ${[...controls, ...named].join(', ') || 'none'}` + under)
+      .replace(/[\w.+-]+@[\w.-]*/g, '[email]').replace(/\+?\d[\d\s().-]{6,}\d/g, '[number]').slice(0, under ? 5000 : 2500);
   }
 
   // ---------------------------------------------------------------------------
@@ -851,9 +955,31 @@
     }
   }
 
+  // The "Show more" of a section: the only one in the smallest container around the section's label.
+  function revealButton(reveal) {
+    const near = findRow(reveal.near, ['exact', 'starts']);
+    for (let p = near, i = 0; p && p !== document.body && i < 8; p = p.parentElement, i++) {
+      const found = [...p.querySelectorAll(BTN)].filter((b) => visible(b) &&
+        hit(norm(b.getAttribute('aria-label') || b.textContent), reveal.open, 'exact'));
+      if (found.length > 1) return null; // the whole list of sections was reached
+      if (found.length === 1) return found[0];
+    }
+    return null;
+  }
+
   async function rowOf(s) {
     await walk(s.steps);
-    const row = await waitFor(() => findRow(s.row), 10000, 'row', 300).catch(() => null);
+    // A row folded away behind "Show more" is only taken by its exact label (Photos also has a line
+    // "Manage preferences for Face Groups"), until its section's own "Show more" has been opened.
+    const modes = s.reveal ? ['exact'] : undefined;
+    let row = await waitFor(() => findRow(s.row, modes), s.reveal ? 4000 : 10000, 'row', 300).catch(() => null);
+    if (!row && s.reveal) {
+      const open = await waitFor(() => revealButton(s.reveal), 6000, '“Show more”', 300).catch(() => null);
+      if (open) {
+        await openRow(open);
+        row = await waitFor(() => findRow(s.row, ['exact', 'starts']), 8000, 'row', 300).catch(() => null);
+      }
+    }
     if (!row) throw new RowMissing(`could not find “${s.title}”`);
     return row;
   }
@@ -873,9 +999,9 @@
   // ways: "Turn off", and "Turn off and delete activity". Only the first is ever clicked; the
   // second deletes, and act() refuses anything that deletes anyway.
   async function turnOff(s) {
-    if (s.id === 'ads_personalized' && adsAreOff()) return { status: 'already', detail: s.offText };
+    if (s.id === 'ads_personalized' && adsAreOff()) { state.adsOff = true; return { status: 'already', detail: s.offText }; }
     const row = await rowOf(s);
-    const now = readState(scopeOf(row));
+    const now = historyState(s, row);
     if (now === false) {
       if (s.id === 'ads_personalized') state.adsOff = true;
       return { status: 'already', detail: s.offText || 'Off' };
@@ -889,15 +1015,17 @@
     const scope = scopeOf(row);
     const sw = singleSwitch(scope);
     const direct = visibleIn(findText(t('turnOff'), { root: scope }))[0];
-    const first = sw || clickable(direct) || stateButton(scope);
+    const first = sw || clickable(direct) || stateButton(scope) || savingLink();
+    if (!first) throw new Error('found how it is set, but no control to change it');
     if (sw || direct) act(first, `turn off “${s.title}”`);
     else {
       if (state.opts.dryRun) throw new DryRun(`turn off “${s.title}”`);
+      if (DESTRUCTIVE.test(say(first))) throw new Error(`refused to click “${say(first)}”: it deletes or removes something`);
       click(first); // opens the choice; changes nothing yet
     }
     await settle();
     // Then a menu ("Turn off" / "Turn off and delete activity") and a confirmation, in any order.
-    const off = () => { const r = findRow(s.row); return !!r && readState(scopeOf(r)) === false; };
+    const off = () => { const r = findRow(s.row); return !!r && historyState(s, r) === false; };
     const clicked = new Set([first]);
     for (let i = 0; i < 4 && !off(); i++) {
       const roots = [topLayer(), ...document.querySelectorAll('[role="menu"],[role="listbox"]')].filter((x) => x && visible(x));
@@ -918,11 +1046,25 @@
     return { status: 'changed', detail: s.offText || 'Off', was };
   }
 
+  // "Not saving your YouTube history" / "Saving your Web & App Activity": the line My Activity's
+  // product pages show under the title, a link that opens the history's controls. Only read on the
+  // page's main part, and only as a whole line, so a sentence that merely mentions saving is not one.
+  const statusLines = (words) => visibleIn(findText(words, { root: document.querySelector('[role="main"]') || document.body, mode: 'starts' }))
+    .filter((el) => norm(el.textContent).length < 80 && !dialogs().some((d) => d.contains(el)));
+  const savingLink = () => clickable(statusLines(t('saving')).find((el) => !hit(norm(el.textContent), t('notSaving'), 'starts')) || null);
+  function historyState(s, row) {
+    const now = readState(scopeOf(row));
+    if (now !== null) return now;
+    if (statusLines(t('notSaving')).length) return false;
+    if (savingLink()) return true;
+    return null;
+  }
+
   const adsAreOff = () => !!state.adsOff || findText(t('adsOff'), { mode: 'includes' }).some(visible);
 
   // "Auto-delete activity older than N months". A shorter period than `months` is left as it is.
   async function autoDelete(s, months) {
-    await rowOf(s); // the history setting is on this page
+    const historyRow = await rowOf(s); // the history setting is on this page
     const find = () => findRow(['auto-delete', 'auto delete', 'choose an auto-delete option']);
     const label = await waitFor(find, 8000, 'auto-delete', 300).catch(() => null);
     if (!label) throw new RowMissing(`could not find “Auto-delete” for ${s.title}`);
@@ -936,6 +1078,10 @@
     };
     const was = period();
     if (was && was <= months) return { status: 'already', detail: `deleting activity older than ${was} months` };
+    const notApplicable = () => { for (let p = find(), i = 0; p && i < 4; p = p.parentElement, i++) if (hit(norm(p.textContent), t('notApplicable'), 'includes')) return true; return false; };
+    if (!was && (notApplicable() || statusLines(t('notSaving')).length || historyState(s, historyRow) === false)) {
+      return { status: 'info', detail: 'the history is off, so nothing is saved to auto-delete' };
+    }
     const now = was ? `now ${was} months` : 'now off';
     if (state.opts.dryRun) throw new DryRun(`set auto-delete to ${months} months (${now})`);
     await openRow(clickable(label));
@@ -984,7 +1130,7 @@
     if (!row) row = await rowOf(s);
     const sw = switchNear(row) || singleSwitch(scopeOf(row));
     if (!sw) throw new Error(`found “${s.title}”, but no switch next to it`);
-    const r = await setSwitch(sw, value);
+    const r = await setSwitch(sw, value, s.title);
     if (r.status !== 'changed') return r;
     if (!(await confirmIf([...(s.confirm || []), ...t('turnOff'), ...t('confirm')])) && s.confirm) {
       // A page with its own Save button, not a dialog.
@@ -1213,18 +1359,31 @@
     return { status: count.changed ? 'changed' : 'already', detail: `${count.changed} topics and brands set to “fewer ads”${tail}` };
   }
 
+  // The 2026 page, "Review your linked apps": one link per app, between that heading and the next
+  // one ("Discover & link apps", whose links are suggestions, not apps you use).
+  function linkedApps() {
+    const start = findRow(['review your linked apps', 'your connections to third-party apps & services', 'your connections to third-party apps and services'], ['exact', 'starts']);
+    if (!start) return [];
+    const after = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const end = [...document.querySelectorAll('h1,h2,h3,[role="heading"]')].find((h) => visible(h) && after(start, h) && !h.contains(start));
+    const SKIP = /^(learn|discover|see all|show|view|manage|sign-in settings|help)/;
+    return [...new Set([...document.querySelectorAll('a[href]')].filter((a) => visible(a) && after(start, a) && (!end || after(a, end)))
+      .map((a) => firstText(a)).filter((x) => x.length > 1 && x.length < 80 && !SKIP.test(norm(x))))];
+  }
+
   // Google Account → Security → Your connections to third-party apps & services. Read only.
   async function connections() {
     const APP = 'a[href*="/connections/link"],a[href*="/connections/overview"],a[href*="/permissions/"],a[href*="connections/app"]';
     const NONE = ["you don't have any connections", 'no connections', "you haven't connected"];
-    await waitFor(() => document.querySelector(APP) || findText(NONE, { mode: 'includes' }).some(visible), 10000).catch(() => null);
+    await waitFor(() => document.querySelector(APP) || linkedApps().length || findText(NONE, { mode: 'includes' }).some(visible), 10000).catch(() => null);
     for (let i = 0; i < 10; i++) { // "See all", "Show more"
       const more = visibleIn(findText([...t('seeMore'), 'see all connections', 'see all'])).map(clickable)[0];
       if (!more || more.matches('a[href]')) break;
       click(more);
       await settle();
     }
-    const names = [...new Set([...document.querySelectorAll(APP)].filter(visible).map((a) => firstText(a)).filter((x) => x.length > 1))];
+    let names = [...new Set([...document.querySelectorAll(APP)].filter(visible).map((a) => firstText(a)).filter((x) => x.length > 1))];
+    if (!names.length) names = linkedApps();
     if (!names.length) {
       if (findText(NONE, { mode: 'includes' }).some(visible)) return { status: 'info', detail: 'no third-party apps or services are connected to your account' };
       throw new RowMissing('could not read the list of connected apps');
@@ -1233,7 +1392,147 @@
     return { status: 'manual', detail: `${names.length} app${names.length > 1 ? 's and services have' : ' or service has'} access to your account: ${names.slice(0, 40).join(' · ')}${names.length > 40 ? ' …' : ''}. Remove the ones you no longer use` };
   }
 
-  const CUSTOM = { adActivity, adCategories, sensitive };
+  // A choice among options (About me: "Only you", "Anyone"): the row opens it, the option is picked,
+  // then saved or confirmed if the page asks.
+  async function applyChoice(s, value) {
+    const row = await rowOf(s);
+    const buttons = choiceButtons(row, value);
+    if (buttons) return chooseButton(s, row, value, buttons);
+    if (!findOption(value, 'exact')[0]) await openRow(clickable(row));
+    const r = await choose(value, 'exact');
+    if (r.status !== 'changed') return { status: 'already', detail: describe(value) };
+    const words = [...(s.confirm || []), ...t('confirm')];
+    if (!(await confirmIf(words))) {
+      const btn = visibleIn(findText(words)).map(clickable).filter((el) => !el.closest('[aria-disabled="true"],[disabled]')).pop();
+      if (btn) { act(btn, `confirm with “${say(btn)}”`); await settle(); }
+    }
+    await dismiss();
+    if (r.off) {
+      const e = new Error(`“${r.detail}” was chosen, but the page then showed another choice`);
+      e.seen = r.shown;
+      throw e;
+    }
+    return { status: 'changed', detail: describe(value), was: r.was };
+  }
+
+  // Choices drawn as a row of plain buttons ("Only you", "Your organization", "Anyone") whose state
+  // is in their name: "Only you, selected" / "Anyone, unselected", or aria-pressed. Found in the
+  // smallest container under the question that holds all of them.
+  const buttonPicked = (b) => {
+    const v = b.getAttribute('aria-pressed') ?? b.getAttribute('aria-checked') ?? b.getAttribute('aria-selected');
+    if (v != null) return v === 'true';
+    const name = norm(b.getAttribute('aria-label') || '');
+    return /,\s*selected$/.test(name) ? true : /,\s*(unselected|not selected)$/.test(name) ? false : null;
+  };
+  const buttonName = (b) => norm(firstText(b)) || norm(b.getAttribute('aria-label') || '').replace(/,\s*(un|not )?selected$/, '');
+  function choiceButtons(row, value) {
+    for (let p = row.parentElement, i = 0; p && p !== document.body && i < 6; p = p.parentElement, i++) {
+      const list = [...p.querySelectorAll('[role="button"],button')].filter((b) => visible(b) && b.textContent.length < 60);
+      const want = list.filter((b) => value.includes(buttonName(b)));
+      if (want.length === 1 && list.filter((b) => buttonPicked(b) !== null).length >= 2) return { want: want[0], list };
+      if (p.textContent.length > 1500) break;
+    }
+    return null;
+  }
+  async function chooseButton(s, row, value, { want }) {
+    const name = say(want).replace(/,\s*(un|not )?selected$/i, '');
+    if (buttonPicked(want)) return { status: 'already', detail: describe(value) };
+    act(want, `select “${name}”`);
+    await settle();
+    await dismiss();
+    const again = findRow(s.row);
+    const now = again && choiceButtons(again, value);
+    if (!now || !buttonPicked(now.want)) {
+      const e = new Error(`“${name}” was clicked, but the page then did not show it as selected`);
+      e.seen = snapshot(new Map());
+      throw e;
+    }
+    return { status: 'changed', detail: describe(value) };
+  }
+
+  // Gmail → Settings → General: the Workspace smart features (a dialog with two switches and its own
+  // Save), then the "Smart features" checkbox, saved with "Save Changes", after which Gmail asks
+  // to reload. Before that last click the result is kept in the saved run: the step runs again
+  // after the reload, checks the page, and reports it.
+  async function gmailSmart() {
+    const G = GMAIL;
+    const carried = state.carry[G.id];
+    if (!/^#settings\/general\b/.test(location.hash)) { location.hash = '#settings/general'; await settle(); }
+    const box = () => { const row = findRow(G.checkbox.row); return row && (switchNear(row) || singleSwitch(scopeOf(row))); };
+    await waitFor(() => box() || findRow(G.manage), 20000, 'Gmail’s settings', 400).catch(() => null);
+    const changed = [], would = [], off = [], missing = [];
+    if (carried && typeof carried === 'object') { // back after Gmail's reload
+      delete state.carry[G.id];
+      const sw = box();
+      if (sw && switchOn(sw)) {
+        const e = new Error('“Save Changes” was clicked and Gmail reloaded, but smart features still show as on');
+        e.seen = snapshot(new Map());
+        throw e;
+      }
+      return { status: 'changed', detail: clip(String(carried.detail || 'turned off'), 300) };
+    }
+    // The Workspace smart features.
+    const manage = findRow(G.manage);
+    if (!manage) missing.push('Google Workspace smart features');
+    else {
+      await openRow(clickable(manage));
+      await waitFor(() => topLayer(), 5000).catch(() => null);
+      let dirty = false;
+      for (const item of G.workspace) {
+        check();
+        const row = findRow(item.row);
+        const sw = row && (switchNear(row) || singleSwitch(scopeOf(row)));
+        if (!sw) { missing.push(item.name); continue; }
+        if (!switchOn(sw)) { off.push(item.name); continue; }
+        if (state.opts.dryRun) { would.push(item.name); continue; }
+        act(sw, `turn off “${item.name}”`);
+        await settle();
+        if (switchOn(sw)) { missing.push(`${item.name} (did not switch off)`); continue; }
+        changed.push(item.name);
+        dirty = true;
+      }
+      const layer = topLayer();
+      const saveBtn = layer && visibleIn(findText(['save', 'done'], { root: layer })).map(clickable).filter((el) => !el.closest('[aria-disabled="true"],[disabled]')).pop();
+      if (dirty && saveBtn) { act(saveBtn, `confirm with “${say(saveBtn)}”`); await settle(); } else if (dirty) missing.push('the Save button of the Workspace dialog');
+      await closeLayers();
+    }
+    // The Gmail checkbox.
+    const sw = box();
+    const parts = () => [would.length && `would turn off: ${would.join(' · ')}`, changed.length && `turned off: ${changed.join(' · ')}`,
+      off.length && `already off: ${off.join(' · ')}`, missing.length && `not found: ${missing.join(' · ')}`].filter(Boolean).join('; ');
+    if (!sw) missing.push(G.checkbox.name);
+    else if (!switchOn(sw)) off.push(G.checkbox.name);
+    else if (state.opts.dryRun) would.push(G.checkbox.name);
+    else {
+      changed.push(G.checkbox.name);
+      state.carry[G.id] = { detail: parts() }; // the next click may already reload Gmail
+      await save();
+      act(sw, `untick “${G.checkbox.name}”`);
+      await settle();
+      // Gmail asks at once to "Turn off and reload". If it does not, the page's "Save Changes" saves it.
+      const reloadBtn = () => { const layer = topLayer(); return layer && visibleIn(findText(G.reload, { root: layer })).map(clickable).pop(); };
+      if (!(await waitFor(reloadBtn, 3000).catch(() => null))) {
+        const btn = visibleIn(findText(G.saveChanges)).map(clickable).filter((el) => !el.closest('[aria-disabled="true"],[disabled]')).pop();
+        if (!btn) { delete state.carry[G.id]; throw new Error('unticked “Smart features”, but Gmail offered neither “Turn off and reload” nor “Save Changes”: check it by hand'); }
+        act(btn, `confirm with “${say(btn)}”`);
+        await settle();
+      }
+      const reload = reloadBtn();
+      if (reload) { act(reload, `confirm with “${say(reload)}”`); await settle(); }
+      await sleep(4000); // Gmail reloads now; the step goes on after the reload
+      delete state.carry[G.id]; // it did not reload: check the page as it is
+      if (box() && switchOn(box())) {
+        const e = new Error('“Save Changes” was clicked, but smart features still show as on');
+        e.seen = snapshot(new Map());
+        throw e;
+      }
+    }
+    if (!changed.length && !would.length && !off.length) throw new RowMissing('could not find Gmail’s smart features settings');
+    const status = would.length ? 'dry' : missing.length ? 'manual' : changed.length ? 'changed' : 'already';
+    return { status, detail: parts() };
+  }
+
+  const CUSTOM = { adActivity, adCategories, sensitive, gmailSmart };
 
   function buildUnits(o) {
     const units = [];
@@ -1241,10 +1540,10 @@
     // The address to use now, and whether another one is left to try if the row is not there.
     const where = (id, urls) => { const i = Math.min(state.alt[id] || 0, urls.length - 1); return { url: urls[i], next: i < urls.length - 1 }; };
     const setting = (s, value = s.value) => ({
-      id: s.id, title: s.title, optional: s.optional, gone: s.gone, ...where(s.id, s.urls || [s.url]),
+      id: s.id, title: s.title, optional: s.optional, gone: s.gone, notWhileOff: s.notWhileOff, ...where(s.id, s.urls || [s.url]),
       manual: s.manual || `Set to ${describe(value)}.`,
-      run: () => (s.kind === 'custom' ? CUSTOM[s.custom]() : s.kind === 'history' ? turnOff(s) : s.kind === 'autodelete' ? autoDelete(s, value)
-        : applySwitch(s, value)),
+      run: () => (s.kind === 'custom' ? CUSTOM[s.custom](s) : s.kind === 'history' ? turnOff(s) : s.kind === 'autodelete' ? autoDelete(s, value)
+        : s.kind === 'choice' ? applyChoice(s, value) : applySwitch(s, value)),
     });
     if (on('adsoff')) units.push(setting(ADS_OFF, false));
     if (on('adlimits')) for (const s of AD_LIMITS) units.push(setting(s));
@@ -1252,8 +1551,10 @@
       manual: 'My Ad Center → Customize ads → Topics and Brands → choose “fewer ads” (−) for each one.', run: runFewer });
     if (on('ai')) {
       for (const s of AI) units.push(setting(s, false));
-      for (const item of AI_BY_HAND) units.push({ ...item, byHand: true });
+      for (const item of AI_BY_HAND) if (!(item.id === 'ai_workspace' && on('gmail'))) units.push({ ...item, byHand: true });
     }
+    if (on('gmail')) units.push(setting(GMAIL));
+    if (on('faces')) units.push(setting(FACES));
     if (on('connections')) units.push({ id: 'connections', title: 'Apps with access to your account', url: ACC + '/connections',
       manual: 'Google Account → Security → Your connections to third-party apps & services: open an app you no longer use → Remove access (or Delete link / Stop using Sign in with Google).', run: connections });
     if (o.level !== 'default') {
@@ -1261,14 +1562,14 @@
         units.push({ ...setting(s, s[o.level]), manual: s.kind === 'history'
           ? `My Activity → ${s.title} → Turn off → choose “Turn off” (not “Turn off and delete activity”).`
           : s.kind === 'autodelete' ? `My Activity → ${s.title.replace(': auto-delete', '')} → Auto-delete → “Auto-delete activity older than” ${s[o.level]} months → Next → Confirm.`
-            : `Set to ${describe(s[o.level])}.` });
+            : s.manual || `Set to ${describe(s[o.level])}.` });
       }
-      for (const item of BY_HAND) if (item[o.level]) units.push({ ...item, byHand: true });
+      for (const item of BY_HAND) if (item[o.level] && !(item.id === 'photos_faces' && on('faces'))) units.push({ ...item, byHand: true });
     }
     // The menu section a step belongs to, for the "last run" notes.
     for (const u of units) {
       u.task = u.id === 'ads_personalized' ? 'adsoff' : u.id.startsWith('ad_') ? 'adlimits' : u.id.startsWith('ai_') ? 'ai'
-        : ['topics', 'connections'].includes(u.id) ? u.id : 'privacy';
+        : ['topics', 'connections'].includes(u.id) ? u.id : u.id === GMAIL.id ? 'gmail' : u.id === FACES.id && on('faces') ? 'faces' : 'privacy';
     }
     return units;
   }
@@ -1312,6 +1613,8 @@
         }
         if (unit.byHand) {
           res = { status: 'manual', detail: 'can only be done by hand' };
+        } else if (unit.notWhileOff && state.adsOff) { // this run found personalized ads off: the page is not even opened
+          res = { status: 'info', detail: NOT_WHILE_OFF };
         } else {
           try {
             await goto(unit);
@@ -1437,6 +1740,7 @@
     st.altWhy = st.altWhy || {};
     st.renavAt = st.renavAt || {};
     st.reloads = st.reloads || {};
+    st.carry = st.carry || {};
     st.timing = st.timing || { unitMs: 0, units: 0, adv: {} };
     st.records = st.records || [];
     return st;
@@ -1450,6 +1754,12 @@
   // reloaded: the page reloaded in the middle of a step, which the script did not ask for.
   async function resume(reloaded = false) {
     upgrade(state);
+    const here = buildUnits(state.opts)[state.idx];
+    if (reloaded && here && state.carry[here.id]) { // the step's own last click reloads the page
+      log('The page reloaded after the change, as it does; checking the result.');
+      reloaded = false;
+      state.navFor = null;
+    }
     if (reloaded) {
       const n = state.reloads[state.idx] = (state.reloads[state.idx] || 0) + 1;
       log(`The page reloaded during step ${state.idx + 1}; ${n > 2 ? 'skipping it' : 'trying it again'}.`);
@@ -1999,16 +2309,38 @@
       ui.showMenu();
     },
     _csv: toCsv, // for the tests
+    _snapshot: () => snapshot(),
     _export: exportData,
     _import: importData,
   };
+
+  // Whether this page is on the site the saved run was about to open, or one of Google's four
+  // settings sites. Gmail, YouTube, Photos and Search pages only take part when the run is going there.
+  function headedHere(st) {
+    const was = state;
+    try {
+      state = upgrade(st);
+      const unit = buildUnits(st.opts)[st.idx];
+      if (!unit || !unit.url) return HOSTS.test(location.hostname);
+      const host = new URL(unit.url).hostname;
+      // Google's four settings sites redirect to one another (and other sites redirect to them), so any of them will do.
+      return host === location.hostname || HOSTS.test(location.hostname);
+    } catch (e) {
+      return false;
+    } finally {
+      state = was;
+    }
+  }
 
   (async function boot() {
     const saved = sane(await store.get());
     // A run that navigated moments ago continues by itself. Anything older waits for "Resume it".
     // So does a run read from window.name: another site could have left it in the tab, so it is
     // shown with "Resume it" for you to decide, never started by itself.
-    const fresh = saved && saved.running && saved.navAt && Date.now() - saved.navAt < (MODE === 'console' ? 15 * 60e3 : 2 * 60e3);
+    // ... and only in a tab on the site the run was going to: a Gmail or YouTube tab opened during
+    // the run must not take it over and start clicking in it.
+    const fresh = saved && saved.running && saved.navAt && Date.now() - saved.navAt < (MODE === 'console' ? 15 * 60e3 : 2 * 60e3) &&
+      headedHere(saved);
     if (fresh && !fromWindowName) { state = saved; resume(); return; }
     // The page reloaded under a run in this very tab: carry on.
     if (MODE !== 'console' && saved && saved.running && isRunTab(saved) && Date.now() - (saved.savedAt || 0) < 10 * 60e3) {

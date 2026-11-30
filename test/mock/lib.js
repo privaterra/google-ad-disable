@@ -78,6 +78,9 @@
     const months = () => store.get(id + ':months', defaults.months);
     const render = () => {
       main().replaceChildren(
+        el('div', { role: 'dialog', style: 'position:fixed;right:0;top:0;width:150px;height:200px;background:#eee' },
+          el('a', { href: '#' }, span('Other activity')), el('a', { href: '#' }, span('Activity controls')), el('a', { href: '#' }, span('Privacy'))),
+        el('div', { role: 'button', 'aria-label': 'Google Account: Test User (test.user@examp' }, 'T'),
         el('section', null,
           el('h1', null, span(title)),
           el('p', null, span('Saves your activity to give you a more personalized experience.')),
@@ -121,5 +124,23 @@
     render();
   }
 
-  window.mock = { el, span, rec, main, flags, store, button, dialog, closeAll, menu, switchEl, confirm, gotIt, historyPage };
+  // A detail of the profile (birthday, gender) and who can see it: radios, then Save.
+  function visibilityPage(id, title, value, question, initial) {
+    const draw = () => {
+      const now = store.get(id, initial);
+      // As on a live account: plain buttons whose name carries the state, saved on click.
+      const choice = (key, label) => el('div', { role: 'button', tabindex: '0', 'aria-label': `${label}, ${now === key ? 'selected' : 'unselected'}`, onclick: () => {
+        if (key !== 'only') rec('decoy', { what: `${id} visible to ${key}` });
+        if (key !== now) { store.set(id, key); rec('set', { id, value: key }); }
+        draw();
+      } }, span(label));
+      main().replaceChildren(el('h1', null, span(title)), el('p', null, span(value)),
+        el('div', null, el('h2', null, span(question)),
+          el('div', null, choice('only', 'Only you'), choice('org', 'Your organization'), choice('anyone', 'Anyone')),
+          el('p', null, span(now === 'only' ? 'This info is private. Only you can see it.' : 'Anyone can see this info.'))));
+    };
+    draw();
+  }
+
+  window.mock = { el, span, rec, main, flags, store, button, dialog, closeAll, menu, switchEl, confirm, gotIt, historyPage, visibilityPage };
 })();

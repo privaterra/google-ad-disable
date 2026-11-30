@@ -21,6 +21,8 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false # no token left in .git for later steps (npm scripts, tests)
       - uses: github/codeql-action/init@v4
         with:
           languages: javascript-typescript
