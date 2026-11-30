@@ -25,6 +25,13 @@ Each release on GitHub carries the section for its version.
 - **Search personalization**: the switch is called "Personalize Search".
 - **Connected apps**: read from the 2026 page ("Review your linked apps"), stopping before the suggested apps of "Discover & link apps".
 
+### Fixed, from the second live dry run
+
+- **Partner ad settings** are no longer opened once the run has found personalized ads off: there is nothing to set there then, and the page goes through `googleads.g.doubleclick.net`, which ad blockers stop ("This site can’t be reached"), at a cost of about a minute.
+- **Timeline** goes straight to the Google Account's activity controls: `myactivity.google.com/activitycontrols/location` no longer exists.
+- **Auto-delete** of a history that is off (Search history included) is "Nothing to do".
+- The log names a switch by the label next to it when the switch has no name of its own (Photos).
+
 ## [0.1.0]
 
 The first version: the engine of [fb-ad-disable](https://github.com/privaterra/fb-ad-disable) 1.8.1, with tasks for Google's ad and account settings. Written from Google's help pages and recent reporting (November 2026) and tested against mock pages built from them. **Not run on a live account yet.**

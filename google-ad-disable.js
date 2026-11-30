@@ -150,10 +150,11 @@
   const AD_LIMITS = [
     { id: 'ad_partner_sites', title: 'Personalized ads on partner sites (this browser)', url: ADSET + '/partnerads', kind: 'switch', value: false,
       row: ['get personalized ads when you visit sites that partner with google', 'personalized ads on partner sites'], optional: true,
-      gone: 'not shown: it is off when personalized ads are off', manual: 'Ad settings → Partner ad settings → switch off personalized ads on partner sites, then confirm.' },
+      gone: 'not shown: it is off when personalized ads are off', notWhileOff: true,
+      manual: 'Ad settings → Partner ad settings → switch off personalized ads on partner sites, then confirm. The page first checks the ad cookie on googleads.g.doubleclick.net: if an ad blocker stops that, “This site can’t be reached” shows for a moment, or the page does not load.' },
     { id: 'ad_help_advertisers', title: 'Help advertisers select ads for you', url: ADSET + '/partnerads', kind: 'switch', value: false,
       row: ['help advertisers select ads for you'], optional: true,
-      gone: 'not shown for your account', manual: 'Ad settings → Partner ad settings → Related Google account controls → switch off “Help advertisers select ads for you”, then confirm.' },
+      gone: 'not shown for your account', notWhileOff: true, manual: 'Ad settings → Partner ad settings → Related Google account controls → switch off “Help advertisers select ads for you”, then confirm.' },
     { id: 'ad_activity', title: 'Activity used to personalize ads', url: MAC + '/controls', kind: 'custom', custom: 'adActivity',
       manual: 'My Ad Center → Manage privacy → under “Activity used to personalize ads”, switch off activity on sites and apps, YouTube History and areas where you’ve used Google.' },
     { id: 'ad_categories', title: 'Categories used to show you ads', url: MAC + '/controls', kind: 'custom', custom: 'adCategories',
@@ -162,7 +163,7 @@
       manual: 'My Ad Center → Customize ads → Sensitive → switch on “limit” for alcohol, dating, gambling, pregnancy and parenting, and weight loss.' },
     { id: 'ad_endorsements', title: 'Your name and photo in ads (shared endorsements)', url: ACC + '/shared-endorsements', kind: 'switch', value: false,
       row: ['based upon my activity, google may show my profile name', 'shared endorsements in ads', 'show my profile name, profile photo, and activity'],
-      confirm: ['save', 'done'], optional: true, gone: 'not shown for your account',
+      confirm: ['save', 'done'], optional: true, gone: 'Google says this setting is not available for your account',
       manual: 'Google Account → People & sharing → Share recommendations in ads → untick the box, then Save.' },
     { id: 'ad_phone', title: 'Phone number used for ads', url: ACC + '/phone', kind: 'switch', value: false, phone: true,
       row: ['better ads & google services', 'better ads and google services', 'use your phone number for ads'], optional: true,
@@ -215,7 +216,8 @@
   const WAA = [MYA + '/activitycontrols/webandapp', ACC + '/activitycontrols'];
   const SEARCH = [MYA + '/search-services/settings'];
   const YOUTUBE = [MYA + '/activitycontrols/youtube', ACC + '/activitycontrols'];
-  const TIMELINE = [MYA + '/activitycontrols/location', ACC + '/activitycontrols'];
+  // myactivity.google.com/activitycontrols/location is gone (404) since Timeline moved to devices.
+  const TIMELINE = [ACC + '/activitycontrols'];
   const YT_PRIVACY = 'https://www.youtube.com/account_privacy';
   // Google's help now links the first; accounts not moved to the 2026 Search settings yet have the second.
   const SEARCH_PERS = ['https://www.google.com/search-personalization', MYA + '/search-personalization'];
@@ -698,10 +700,10 @@
     return '';
   }
 
-  async function setSwitch(sw, on) {
+  async function setSwitch(sw, on, title) {
     const detail = on ? 'On' : 'Off';
     if (switchOn(sw) === on) return { status: 'already', detail };
-    act(sw, `turn ${detail.toLowerCase()} “${say(sw) || 'switch'}”`);
+    act(sw, `turn ${detail.toLowerCase()} “${say(sw) || clip(switchLabel(sw), 60) || title || 'switch'}”`);
     await settle();
     return { status: 'changed', detail };
   }
@@ -980,7 +982,7 @@
   // ways: "Turn off", and "Turn off and delete activity". Only the first is ever clicked; the
   // second deletes, and act() refuses anything that deletes anyway.
   async function turnOff(s) {
-    if (s.id === 'ads_personalized' && adsAreOff()) return { status: 'already', detail: s.offText };
+    if (s.id === 'ads_personalized' && adsAreOff()) { state.adsOff = true; return { status: 'already', detail: s.offText }; }
     const row = await rowOf(s);
     const now = historyState(s, row);
     if (now === false) {
@@ -1044,7 +1046,7 @@
 
   // "Auto-delete activity older than N months". A shorter period than `months` is left as it is.
   async function autoDelete(s, months) {
-    await rowOf(s); // the history setting is on this page
+    const historyRow = await rowOf(s); // the history setting is on this page
     const find = () => findRow(['auto-delete', 'auto delete', 'choose an auto-delete option']);
     const label = await waitFor(find, 8000, 'auto-delete', 300).catch(() => null);
     if (!label) throw new RowMissing(`could not find “Auto-delete” for ${s.title}`);
@@ -1059,7 +1061,7 @@
     const was = period();
     if (was && was <= months) return { status: 'already', detail: `deleting activity older than ${was} months` };
     const notApplicable = () => { for (let p = find(), i = 0; p && i < 4; p = p.parentElement, i++) if (hit(norm(p.textContent), t('notApplicable'), 'includes')) return true; return false; };
-    if (!was && (notApplicable() || statusLines(t('notSaving')).length)) {
+    if (!was && (notApplicable() || statusLines(t('notSaving')).length || historyState(s, historyRow) === false)) {
       return { status: 'info', detail: 'the history is off, so nothing is saved to auto-delete' };
     }
     const now = was ? `now ${was} months` : 'now off';
@@ -1110,7 +1112,7 @@
     if (!row) row = await rowOf(s);
     const sw = switchNear(row) || singleSwitch(scopeOf(row));
     if (!sw) throw new Error(`found “${s.title}”, but no switch next to it`);
-    const r = await setSwitch(sw, value);
+    const r = await setSwitch(sw, value, s.title);
     if (r.status !== 'changed') return r;
     if (!(await confirmIf([...(s.confirm || []), ...t('turnOff'), ...t('confirm')])) && s.confirm) {
       // A page with its own Save button, not a dialog.
@@ -1520,7 +1522,7 @@
     // The address to use now, and whether another one is left to try if the row is not there.
     const where = (id, urls) => { const i = Math.min(state.alt[id] || 0, urls.length - 1); return { url: urls[i], next: i < urls.length - 1 }; };
     const setting = (s, value = s.value) => ({
-      id: s.id, title: s.title, optional: s.optional, gone: s.gone, ...where(s.id, s.urls || [s.url]),
+      id: s.id, title: s.title, optional: s.optional, gone: s.gone, notWhileOff: s.notWhileOff, ...where(s.id, s.urls || [s.url]),
       manual: s.manual || `Set to ${describe(value)}.`,
       run: () => (s.kind === 'custom' ? CUSTOM[s.custom](s) : s.kind === 'history' ? turnOff(s) : s.kind === 'autodelete' ? autoDelete(s, value)
         : s.kind === 'choice' ? applyChoice(s, value) : applySwitch(s, value)),
@@ -1593,6 +1595,8 @@
         }
         if (unit.byHand) {
           res = { status: 'manual', detail: 'can only be done by hand' };
+        } else if (unit.notWhileOff && state.adsOff) { // this run found personalized ads off: the page is not even opened
+          res = { status: 'info', detail: NOT_WHILE_OFF };
         } else {
           try {
             await goto(unit);

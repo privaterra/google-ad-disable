@@ -190,7 +190,8 @@ test('personalized ads off: the steps that only exist while they are on say so, 
   const r = await report(page);
   assert.equal(r.ads_personalized.status, 'changed');
   assert.match(r.ads_personalized.text, /Off: ads are no longer personalized/);
-  for (const id of ['ad_activity', 'ad_categories', 'ad_sensitive', 'topics']) {
+  // Partner ad settings are not even opened once this run found personalized ads off.
+  for (const id of ['ad_partner_sites', 'ad_help_advertisers', 'ad_activity', 'ad_categories', 'ad_sensitive', 'topics']) {
     assert.equal(r[id].status, 'info', id);
     assert.match(r[id].text, /not shown while personalized ads are off, and not needed/);
   }

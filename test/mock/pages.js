@@ -147,7 +147,7 @@ const pages = {
       m.el('div', { role: 'tabpanel' }, m.span('Auto-delete (Not applicable)')),
       m.el('div', { role: 'button', tabindex: '0', onclick: () => m.rec('decoy', { what: 'verify' }) }, m.span('Manage My Activity verification')));
   },
-  'mya /activitycontrols/location': () => window.mock.historyPage('timeline', 'Timeline', { on: true }, { pause: 'Turn off' }),
+  'acc /activitycontrols': () => window.mock.historyPage('timeline', 'Timeline', { on: true }, { pause: 'Turn off' }),
   'mya /product/gemini': () => {
     const m = window.mock;
     if (m.flags.deleteOnly) { // only a choice that deletes: never to be taken
