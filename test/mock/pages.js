@@ -434,16 +434,24 @@ const pages = {
       row('Chat:', ...radios('gmail_chat', [['chat', 'Google Chat'], ['off', 'Off']], 'chat')),
       row('Meet:', input('checkbox', 'gmail_meet', 'hide', 'Hide the Meet section in the main menu', m.store.get('gmail_meet', false))))];
 
-    // A Map: only these four names, and none from Object's prototype ("__proto__", "constructor"…).
-    const TABS = new Map([['general', general], ['accounts', accounts], ['fwdandpop', fwdandpop], ['chat', chat]]);
+    // The tab named in the address, chosen by a switch: no function is ever looked up by that name.
+    const tabContent = (tab) => {
+      switch (tab) {
+        case 'general': return general();
+        case 'accounts': return accounts();
+        case 'fwdandpop': return fwdandpop();
+        case 'chat': return chat();
+        default: return null;
+      }
+    };
     const draw = () => {
       const tab = (location.hash.match(/^#settings\/(\w+)$/) || [])[1];
-      const drawTab = TABS.get(tab);
-      if (!drawTab) {
+      const content = tabContent(tab);
+      if (!content) {
         m.main().replaceChildren(m.el('h1', null, m.span('Inbox')), m.el('a', { href: '#settings/general' }, m.span('See all settings')));
         return;
       }
-      m.main().replaceChildren(m.el('h1', null, m.span('Settings')), tabs(), ...drawTab(), saveChanges());
+      m.main().replaceChildren(m.el('h1', null, m.span('Settings')), tabs(), ...content, saveChanges());
     };
     window.addEventListener('hashchange', draw);
     draw();
