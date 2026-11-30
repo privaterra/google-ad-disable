@@ -695,9 +695,16 @@
       (sw.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => (document.getElementById(id) || {}).textContent || '').join(' ');
     if (clip(named, 160).length > 3) return clip(named, 160);
     for (let p = sw.parentElement, i = 0; p && p !== document.body && i < 12; p = p.parentElement, i++) {
-      if (clip(p.textContent, 400).length > 5) return clip(p.textContent, 160);
+      if (clip(p.textContent, 400).length > 5) return clip(spacedText(p), 160);
     }
     return '';
+  }
+  // The text of an element with its pieces kept apart ("Face Groups · See photos…", not "Face GroupsSee photos…").
+  function spacedText(el) {
+    const parts = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) { const x = clip(n.nodeValue, 200); if (x) parts.push(x); }
+    return parts.join(' · ');
   }
 
   async function setSwitch(sw, on, title) {
