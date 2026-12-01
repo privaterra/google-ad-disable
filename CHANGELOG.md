@@ -9,14 +9,16 @@ Fixes from the first live run of 0.3.0, in which Secure Gmail's settings worked.
 
 ### Fixed, from the dry run of 0.3.1
 
-- **Sign out of all other devices** now names the session it keeps as this device, and quotes the words on the page that made it decide ("kept as this device: … (“…”)"), in the dry run and in the real run, and writes them to the log. Check them in a dry run before a real one.
-- **Payment methods**: Google Pay draws the list in a frame from `payments.google.com/payments/u/0/payment_methods`. The script now opens that address itself when the list is in the frame (a new match for the extension and the userscript).
+- **Sign out of all other devices** took a session for this device because its page said "This session was used only briefly, and not recently": it only counts a short label now ("This device", "Your current session", "Current session", "Current device"), never words inside a sentence. When the list does not say which session is this one, it reads **every** session's page, not just up to the first match, and exactly one must say so, or nothing is signed out.
+- It names the session it keeps as this device and quotes the label that made it decide ("kept as this device: … (“…”)"), in the dry run and the real run, and logs one line per session read ("session 3: Mac OS · Ontario, Canada · 32 minutes ago"), so you can check them in a dry run before a real one. The name comes from the page's heading (it was blank).
+- **Payment methods**: Google Pay draws the list in a frame from payments.google.com, which the script cannot work in, and that address shows only an error when opened by itself. The step now says so, removes nothing, and points you to pay.google.com. No new site permission.
+- **The log no longer records a page's query string**: on the device pages it held a sign-in token (`rapt=…`). If you shared a log from an earlier dry run, it held one too; it expires, and signing out and back in ends it.
 
 ### Fixed, from the first live run of 0.3.0
 
 - **Face groups** now stays off: Photos' confirmation is "Delete all face groups?" with a **"Delete face groups"** button, which the script refused as a deletion. The face-groups task, which you tick knowing it deletes them, may now click exactly that button, through the removal guard.
 - **Remove all linked apps** removed nothing: each app's page has **"Delete all"**, then **"Confirm"**. "Delete all" is now one of the removals (its whole label only; "Delete all your data…" is still refused), and a removal kept behind "See details" is opened first. The first app with no removal button found has its page written to the log.
-- **Sign out of all other devices**: more wordings for this device ("Active now", "you're using"…), exactly one session must match, and the first session page opened is written to the log, to learn Google's wording.
+- **Sign out of all other devices**: exactly one session must match, and the first session page opened is written to the log, to learn Google's wording.
 - **Payment methods**: the message names the frame Google Pay draws the list in.
 
 ## [0.3.0] - 2026-11-30

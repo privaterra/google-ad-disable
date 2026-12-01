@@ -504,19 +504,22 @@ const pages = {
   ...Object.fromEntries(DEVICES.map(([key]) => [`acc /device-activity/id/${key}`, () => {
     const m = window.mock;
     const [id, name, current] = m.devices.find(([x]) => x === location.pathname.split('/').pop());
-    const draw = () => m.main().replaceChildren(m.el('h1', null, m.span(name)), current && !m.flags.noCurrent ? m.el('p', null, m.span('This device')) : null,
+    // As on a live account: an empty <h1>, the name in a heading, and on another session a sentence
+    // that says "This session…" without being this device.
+    const draw = () => m.main().replaceChildren(...[m.el('h1'), m.el('div', { role: 'heading' }, m.span(name)), current && !m.flags.noCurrent ? m.el('p', null, m.span('This device')) : null,
+      id === 'd2' ? m.el('p', null, m.span('This session was used only briefly, and not recently. It’s probably safe, but if you’re concerned you can sign out of it')) : null,
       m.store.get('signedout', []).includes(id) ? m.el('p', null, m.span('Signed out')) : m.button('Sign out', () => {
         if (current) m.rec('decoy', { what: 'signed out this device' });
         const d = m.dialog(`Sign out of ${name}?`, m.button('Cancel', () => d.remove()), m.button('Sign out', () => {
           d.remove(); m.store.set('signedout', [...m.store.get('signedout', []), id]); m.rec('removed', { id: 'device', value: name }); draw();
         }));
-      }));
+      })].filter(Boolean));
     draw();
   }])),
 
   // Payment methods: "Remove" next to each card. The second pays for a subscription and stays.
   // Flag payFramed: as on a live account, pay.google.com shows the list in a frame from
-  // payments.google.com, whose own address shows the same list.
+  // payments.google.com, which the script cannot reach.
   'pay /gp/w/home/paymentmethods': () => {
     const m = window.mock;
     if (m.flags.payFramed) {
@@ -526,7 +529,6 @@ const pages = {
     }
     window.mock.paymentList();
   },
-  'payments /payments/u/0/payment_methods': () => window.mock.paymentList(),
   'acc /locationsharing': () => {
     const m = window.mock;
     const draw = () => {
