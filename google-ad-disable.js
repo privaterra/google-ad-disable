@@ -352,6 +352,8 @@
       manual: `Google Account → Personal info → ${f.name} → who can see it: “Only you”.`, moderate: ONLY_YOU, max: ONLY_YOU })),
     { id: 'search_personalization', title: 'Personalized recommendations in Search', urls: SEARCH_PERS, kind: 'switch',
       row: ['personalize search', 'personalized recommendations in search services', 'personalized recommendations in search', 'personalized results in search', 'personalized results', 'personal results'],
+      // Since late 2026 the page has no switch while it is off: an "Off" button and this sentence.
+      offWhen: ['you get non-personalized recommendations'],
       optional: true, gone: 'not offered for your account',
       manual: 'google.com/search-personalization → switch off “Personalize Search” (in your Google Account: Data & privacy → Personalized Recommendations in Search services). Nothing is deleted.', max: false },
     // Location sharing (Google Maps): stop sharing with everyone. Stopping deletes nothing.
@@ -1274,8 +1276,11 @@
       if (!number) throw new RowMissing(`could not find “${s.title}”`);
       await openRow(clickable(number));
     }
-    if (!row) row = await rowOf(s);
-    const sw = switchNear(row) || singleSwitch(scopeOf(row));
+    // A page that says in words that it is off (offWhen) needs no switch.
+    const offNow = () => value === false && s.offWhen && findText(s.offWhen, { mode: 'includes' }).some(visible);
+    if (!row) row = await rowOf(s).catch((e) => { if (offNow()) return null; throw e; });
+    const sw = row && (switchNear(row) || singleSwitch(scopeOf(row)));
+    if (!sw && offNow()) return { status: 'already', detail: 'Off (the page says you get non-personalized recommendations)' };
     if (!sw) throw new Error(`found “${s.title}”, but no switch next to it`);
     const r = await setSwitch(sw, value, s.title);
     if (r.status !== 'changed') return r;

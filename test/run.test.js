@@ -19,7 +19,7 @@ const HOST = { 'myadcenter.google.com': 'mac', 'adssettings.google.com': 'ads', 
 
 // Serves the mock pages on the real hostnames. `inject` adds the script to every page, the way a
 // userscript manager would.
-async function mockGoogle(context, { inject = false, adsOff = false, noSearch = false, deleteOnly = false, deleteSwitch = false, ytOff = false, discover = false, noCurrent = false, listUnmarked = false, payFramed = false } = {}) {
+async function mockGoogle(context, { inject = false, adsOff = false, noSearch = false, deleteOnly = false, deleteSwitch = false, ytOff = false, discover = false, noCurrent = false, listUnmarked = false, payFramed = false, searchNew = false } = {}) {
   const events = [];
   await context.exposeFunction('__record', (json) => { events.push(JSON.parse(json)); });
   await context.route('**/*', (route) => route.abort()); // never touch the real internet
@@ -34,7 +34,7 @@ async function mockGoogle(context, { inject = false, adsOff = false, noSearch = 
     return route.fulfill({
       contentType: 'text/html; charset=utf-8',
       body: `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>mock</title></head><body><div id="main"></div>
-        <script>window.__flags = ${JSON.stringify({ adsOff, noSearch, deleteOnly, deleteSwitch, ytOff, discover, noCurrent, listUnmarked, payFramed })}</script>
+        <script>window.__flags = ${JSON.stringify({ adsOff, noSearch, deleteOnly, deleteSwitch, ytOff, discover, noCurrent, listUnmarked, payFramed, searchNew })}</script>
         <script src="/__mock.js"></script><script>(${page ? page.toString() : '() => {}'})()</script>
         ${inject ? '<script src="/__gad.js"></script>' : ''}</body></html>`,
     });
@@ -606,6 +606,19 @@ test('devices: when only a device’s own page says it is this one, each is open
   assert.match(r.devices.text, /2 signed out \(Pixel 9 · Windows PC\)/);
   assert.deepEqual(removedEvents(events), ['device:Pixel 9', 'device:Windows PC']);
   assert.deepEqual(decoys(events), [], 'never this device');
+  await context.close();
+});
+
+test('Search personalization: the page as it is now, with no switch while off, is already set and nothing is clicked', async () => {
+  const context = await browser.newContext();
+  const events = await mockGoogle(context, { inject: true, searchNew: true });
+  await fakeUserscriptApi(context);
+  const page = await openMenu(context);
+  await configureAndStart(page, { level: 'max', tasks: ['ai'] });
+  const r = await report(page);
+  assert.equal(r.search_personalization.status, 'already', r.search_personalization.text);
+  assert.match(r.search_personalization.text, /non-personalized recommendations/);
+  assert.deepEqual(decoys(events), [], 'neither "Off" nor "Start getting personalized recommendations" is clicked');
   await context.close();
 });
 
