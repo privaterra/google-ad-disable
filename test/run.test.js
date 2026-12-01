@@ -19,7 +19,7 @@ const HOST = { 'myadcenter.google.com': 'mac', 'adssettings.google.com': 'ads', 
 
 // Serves the mock pages on the real hostnames. `inject` adds the script to every page, the way a
 // userscript manager would.
-async function mockGoogle(context, { inject = false, adsOff = false, noSearch = false, deleteOnly = false, deleteSwitch = false, ytOff = false, discover = false, noCurrent = false, listUnmarked = false } = {}) {
+async function mockGoogle(context, { inject = false, adsOff = false, noSearch = false, deleteOnly = false, deleteSwitch = false, ytOff = false, discover = false, noCurrent = false, listUnmarked = false, payFramed = false, searchNew = false } = {}) {
   const events = [];
   await context.exposeFunction('__record', (json) => { events.push(JSON.parse(json)); });
   await context.route('**/*', (route) => route.abort()); // never touch the real internet
@@ -34,7 +34,7 @@ async function mockGoogle(context, { inject = false, adsOff = false, noSearch = 
     return route.fulfill({
       contentType: 'text/html; charset=utf-8',
       body: `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>mock</title></head><body><div id="main"></div>
-        <script>window.__flags = ${JSON.stringify({ adsOff, noSearch, deleteOnly, deleteSwitch, ytOff, discover, noCurrent, listUnmarked })}</script>
+        <script>window.__flags = ${JSON.stringify({ adsOff, noSearch, deleteOnly, deleteSwitch, ytOff, discover, noCurrent, listUnmarked, payFramed, searchNew })}</script>
         <script src="/__mock.js"></script><script>(${page ? page.toString() : '() => {}'})()</script>
         ${inject ? '<script src="/__gad.js"></script>' : ''}</body></html>`,
     });
@@ -537,7 +537,7 @@ test('removal tasks: a dry run lists what would go; the real run removes linked 
   await configureAndStart(page, { tasks: ['unlink', 'devices', 'payments', 'gmailsec'], dryRun: true });
   const dry = await report(page);
   assert.match(dry.unlink.text, /would remove 2 linked apps: Spotify · Strava/);
-  assert.match(dry.devices.text, /would sign out 2: Pixel 9 · Windows PC/);
+  assert.match(dry.devices.text, /would sign out 2: Pixel 9 · Windows PC; kept as this device: MacBook Pro \(“This device”\)/);
   assert.match(dry.payments.text, /would remove 2: Visa •••• 4242 · Mastercard •••• 5555/);
   assert.match(dry.gmailsec_delegates.text, /would remove 2 delegates/);
   assert.deepEqual(events.filter((e) => e.type !== 'decoy'), [], 'a dry run removes nothing');
@@ -555,6 +555,18 @@ test('removal tasks: a dry run lists what would go; the real run removes linked 
   assert.deepEqual(removedEvents(events), ['linked:Spotify', 'linked:Strava', 'device:Pixel 9', 'device:Windows PC', 'card:Visa •••• 4242']);
   assert.deepEqual(decoys(events), [], 'never this device, never "Delete all your data"');
   assert.equal(await p.locator('#items tbody tr', { hasText: 'signed out' }).count(), 2);
+  await context.close();
+});
+
+test('payment methods: when Google Pay shows them in a frame, nothing is removed and the step is left to you', async () => {
+  const context = await browser.newContext();
+  const events = await mockGoogle(context, { inject: true, payFramed: true });
+  await fakeUserscriptApi(context);
+  const page = await openMenu(context);
+  await configureAndStart(page, { tasks: ['payments'] });
+  const r = await report(page);
+  assert.match(r.payments.text, /inside a frame this script cannot work in: remove them by hand/);
+  assert.deepEqual(removedEvents(events), []);
   await context.close();
 });
 
@@ -577,10 +589,16 @@ test('devices: when only a device’s own page says it is this one, each is open
   const events = await mockGoogle(context, { inject: true, listUnmarked: true });
   await fakeUserscriptApi(context);
   const page = await openMenu(context);
-  await configureAndStart(page, { tasks: ['devices'], dryRun: true });
+  await configureAndStart(page, { tasks: ['devices'], dryRun: true, options: { saveLog: true } });
   const dry = await report(page);
-  assert.match(dry.devices.text, /would sign out 2: Pixel 9 · Windows PC/);
+  assert.match(dry.devices.text, /would sign out 2: Pixel 9 · Windows PC; kept as this device: MacBook Pro \(“This device”\)/);
   assert.deepEqual(removedEvents(events), [], 'a dry run only opens the pages');
+  // Every session is read, and "This session was used only briefly…" on Pixel 9 does not count.
+  const log = (await saved(page, 'savelog')).text;
+  assert.match(log, /session 1: MacBook Pro .*← this device/);
+  assert.match(log, /session 2: Pixel 9 · This session was used only briefly/);
+  assert.doesNotMatch(log, /session 2: .*← this device/);
+  assert.match(log, /session 3: Windows PC/);
   await panel(page).locator('button[name="menu"]').click();
   await configureAndStart(page, { tasks: ['devices'] });
   await panel(page).locator('#step').waitFor();
@@ -588,6 +606,19 @@ test('devices: when only a device’s own page says it is this one, each is open
   assert.match(r.devices.text, /2 signed out \(Pixel 9 · Windows PC\)/);
   assert.deepEqual(removedEvents(events), ['device:Pixel 9', 'device:Windows PC']);
   assert.deepEqual(decoys(events), [], 'never this device');
+  await context.close();
+});
+
+test('Search personalization: the page as it is now, with no switch while off, is already set and nothing is clicked', async () => {
+  const context = await browser.newContext();
+  const events = await mockGoogle(context, { inject: true, searchNew: true });
+  await fakeUserscriptApi(context);
+  const page = await openMenu(context);
+  await configureAndStart(page, { level: 'max', tasks: ['ai'] });
+  const r = await report(page);
+  assert.equal(r.search_personalization.status, 'already', r.search_personalization.text);
+  assert.match(r.search_personalization.text, /non-personalized recommendations/);
+  assert.deepEqual(decoys(events), [], 'neither "Off" nor "Start getting personalized recommendations" is clicked');
   await context.close();
 });
 

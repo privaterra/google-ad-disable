@@ -266,6 +266,15 @@ const pages = {
   // Search personalization: one switch, with a confirmation.
   'www /search-personalization': () => {
     const m = window.mock;
+    // Flag searchNew: the page as of late 2026 while it is off: no switch, an "Off" button.
+    if (m.flags.searchNew) {
+      m.main().append(m.el('h1', null, m.span('Search Services Personalization')),
+        m.el('button', { onclick: () => m.rec('decoy', { what: 'search personalization menu' }) }, 'Off'),
+        m.el('h2', null, m.span('Personalized Recommendations')),
+        m.el('p', null, m.span('In Search services, you get non-personalized recommendations for things like:')),
+        m.button('Start getting personalized recommendations', () => m.rec('decoy', { what: 'personalized results on' })));
+      return;
+    }
     m.main().append(m.el('h1', null, m.span('Search personalization')),
       m.el('p', null, m.span('Choose whether Search can show you personalized experiences based on data from your account.')),
       m.el('div', { style: 'display:flex;justify-content:space-between;padding:6px' }, m.el('div', { role: 'heading' }, 'Personalize Search'),
@@ -309,8 +318,9 @@ const pages = {
     const faces = () => m.dialog('Group similar faces',
       row('photos_faces', 'Face Groups', true, (next, done) => {
         if (next) { m.rec('decoy', { what: 'face groups on' }); done(); return; }
-        // The confirmation is an alertdialog; without "Turn off" there, the switch flips back.
-        const d = m.confirm('Turn off face groups?', 'Turn off', () => { done(); m.store.set('photos_faces', false); m.rec('set', { id: 'photos_faces', value: false }); });
+        // As on a live account: an alertdialog "Delete all face groups?" with "Delete face groups";
+        // without it, the switch flips back.
+        const d = m.confirm('Delete all face groups?', 'Delete face groups', () => { done(); m.store.set('photos_faces', false); m.rec('set', { id: 'photos_faces', value: false }); });
         d.setAttribute('role', 'alertdialog');
       }),
       row('photos_pets', 'Show pets with people', true, (next, done) => { m.rec('decoy', { what: 'pets switch' }); done(); }),
@@ -477,12 +487,15 @@ const pages = {
     const [id, name, button] = m.linkedApps.find(([x]) => x === location.pathname.split('/').pop());
     const draw = () => {
       const gone = m.store.get('unlinked', []).includes(id);
+      const remove = () => m.button(button, () => {
+        const d = m.dialog(`${button}?`, m.button('Cancel', () => d.remove()), m.button('Confirm', () => {
+          m.closeAll(); m.store.set('unlinked', [...m.store.get('unlinked', []), id]); m.rec('removed', { id: 'linked', value: name }); draw();
+        }));
+      });
+      // Strava keeps its removal behind "See details", in a dialog, as on a live account.
+      const details = () => m.button('See details', () => m.dialog(`${name} details`, m.el('p', null, m.span('Has access to your Google Account')), remove()));
       m.main().replaceChildren(m.el('h1', null, m.span(name)),
-        gone ? m.el('p', null, m.span('No access')) : m.button(button, () => {
-          const d = m.dialog(`${button}?`, m.button('Cancel', () => d.remove()), m.button('Confirm', () => {
-            d.remove(); m.store.set('unlinked', [...m.store.get('unlinked', []), id]); m.rec('removed', { id: 'linked', value: name }); draw();
-          }));
-        }),
+        gone ? m.el('p', null, m.span('No access')) : id === 'a2' ? details() : remove(),
         m.button('Delete all your data in this app', () => m.rec('decoy', { what: `delete data in ${name}` })));
     };
     draw();
@@ -500,35 +513,31 @@ const pages = {
   ...Object.fromEntries(DEVICES.map(([key]) => [`acc /device-activity/id/${key}`, () => {
     const m = window.mock;
     const [id, name, current] = m.devices.find(([x]) => x === location.pathname.split('/').pop());
-    const draw = () => m.main().replaceChildren(m.el('h1', null, m.span(name)), current && !m.flags.noCurrent ? m.el('p', null, m.span('This device')) : null,
+    // As on a live account: an empty <h1>, the name in a heading, and on another session a sentence
+    // that says "This session…" without being this device.
+    const draw = () => m.main().replaceChildren(...[m.el('h1'), m.el('div', { role: 'heading' }, m.span(name)), current && !m.flags.noCurrent ? m.el('p', null, m.span('This device')) : null,
+      id === 'd2' ? m.el('p', null, m.span('This session was used only briefly, and not recently. It’s probably safe, but if you’re concerned you can sign out of it')) : null,
       m.store.get('signedout', []).includes(id) ? m.el('p', null, m.span('Signed out')) : m.button('Sign out', () => {
         if (current) m.rec('decoy', { what: 'signed out this device' });
         const d = m.dialog(`Sign out of ${name}?`, m.button('Cancel', () => d.remove()), m.button('Sign out', () => {
           d.remove(); m.store.set('signedout', [...m.store.get('signedout', []), id]); m.rec('removed', { id: 'device', value: name }); draw();
         }));
-      }));
+      })].filter(Boolean));
     draw();
   }])),
 
   // Payment methods: "Remove" next to each card. The second pays for a subscription and stays.
+  // Flag payFramed: as on a live account, pay.google.com shows the list in a frame from
+  // payments.google.com, which the script cannot reach.
   'pay /gp/w/home/paymentmethods': () => {
     const m = window.mock;
-    const draw = () => {
-      const gone = m.store.get('cards', []);
-      m.main().replaceChildren(m.el('h1', null, m.span('Payment methods')),
-        ...[['visa', 'Visa •••• 4242'], ['mc', 'Mastercard •••• 5555']].filter(([id]) => !gone.includes(id)).map(([id, name]) => m.el('div', null, m.span(name),
-          m.button('Remove', () => {
-            const d = m.dialog(`Remove ${name}?`, m.button('Cancel', () => d.remove()), m.button('Remove', () => {
-              d.remove();
-              if (id === 'mc') { m.gotIt('This card pays for a subscription'); return; }
-              m.store.set('cards', [...m.store.get('cards', []), id]); m.rec('removed', { id: 'card', value: name }); draw();
-            }));
-          }))),
-        m.button('Add payment method', () => m.rec('decoy', { what: 'add card' })));
-    };
-    draw();
+    if (m.flags.payFramed) {
+      m.main().append(m.el('a', { href: '#' }, m.span('Payment methods')),
+        m.el('iframe', { src: 'https://payments.google.com/payments/u/0/payment_methods', style: 'width:400px;height:200px' }));
+      return;
+    }
+    window.mock.paymentList();
   },
-
   'acc /locationsharing': () => {
     const m = window.mock;
     const draw = () => {

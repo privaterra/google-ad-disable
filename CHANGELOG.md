@@ -3,6 +3,25 @@
 Notable changes to this project. Versions follow [semantic versioning](https://semver.org/).
 Each release on GitHub carries the section for its version.
 
+## [0.3.1] - 2026-11-30
+
+Fixes from the first live run of 0.3.0, in which Secure Gmail's settings worked. **These fixes have not been tried on a live account yet: start with a dry run, and read the list of linked apps it would remove before a real run.**
+
+### Fixed, from the dry run of 0.3.1
+
+- **Sign out of all other devices** took a session for this device because its page said "This session was used only briefly, and not recently": it only counts a short label now ("This device", "Your current session", "Current session", "Current device"), never words inside a sentence. When the list does not say which session is this one, it reads **every** session's page, not just up to the first match, and exactly one must say so, or nothing is signed out.
+- It names the session it keeps as this device and quotes the label that made it decide ("kept as this device: … (“…”)"), in the dry run and the real run, and logs one line per session read ("session 3: Mac OS · Ontario, Canada · 32 minutes ago"), so you can check them in a dry run before a real one. The name comes from the page's heading (it was blank).
+- **Payment methods**: Google Pay draws the list in a frame from payments.google.com, which the script cannot work in, and that address shows only an error when opened by itself. The step now says so, removes nothing, and points you to pay.google.com. No new site permission.
+- **Personalized recommendations in Search**: Google's redesigned page ("Search Services Personalization") has no switch while it is off, only an "Off" button and the words "you get non-personalized recommendations". The step now reads those words as already off, and clicks nothing.
+- **The log no longer records a page's query string**: on the device pages it held a sign-in token (`rapt=…`). If you shared a log from an earlier dry run, it held one too; it expires, and signing out and back in ends it.
+
+### Fixed, from the first live run of 0.3.0
+
+- **Face groups** now stays off: Photos' confirmation is "Delete all face groups?" with a **"Delete face groups"** button, which the script refused as a deletion. The face-groups task, which you tick knowing it deletes them, may now click exactly that button, through the removal guard.
+- **Remove all linked apps** removed nothing: each app's page has **"Delete all"**, then **"Confirm"**. "Delete all" is now one of the removals (its whole label only; "Delete all your data…" is still refused), and a removal kept behind "See details" is opened first. The first app with no removal button found has its page written to the log.
+- **Sign out of all other devices**: exactly one session must match, and the first session page opened is written to the log, to learn Google's wording.
+- **Payment methods**: the message names the frame Google Pay draws the list in.
+
 ## [0.3.0] - 2026-11-30
 
 From the feedback on 0.2.0, the log of its first live run and a dry run of these additions. **The fixes from that dry run have not been tried on a live account yet, and the removal tasks have only had dry runs: start with a dry run, and read what it would remove.**
@@ -88,6 +107,7 @@ Never published as a release. The first version: the engine of [fb-ad-disable](h
 - From fb-ad-disable: the menu, dry run, the run that carries on across page loads and sites, the report with "what the page showed", the log, CSV export with formula protection, remembered entries, the backup file, and the three ways to run (extension, userscript, console).
 - Chrome extension with its own icons, the privacy policy, INSTALL.md, and STORE_LISTING.md with everything the Chrome Web Store dashboard asks for.
 
+[0.3.1]: https://github.com/privaterra/google-ad-disable/releases/tag/v0.3.1
 [0.3.0]: https://github.com/privaterra/google-ad-disable/releases/tag/v0.3.0
 [0.2.0]: https://github.com/privaterra/google-ad-disable/releases/tag/v0.2.0
 [0.1.0]: https://github.com/privaterra/google-ad-disable/commit/4e954e3

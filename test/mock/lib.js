@@ -142,9 +142,29 @@
     draw();
   }
 
+  // Payment methods: "Remove" next to each card; the second pays for a subscription and stays.
+  function paymentList() {
+    const m = window.mock;
+    const draw = () => {
+      const gone = m.store.get('cards', []);
+      m.main().replaceChildren(m.el('h1', null, m.span('Payment methods')),
+        ...[['visa', 'Visa •••• 4242'], ['mc', 'Mastercard •••• 5555']].filter(([id]) => !gone.includes(id)).map(([id, name]) => m.el('div', null, m.span(name),
+          m.button('Remove', () => {
+            const d = m.dialog(`Remove ${name}?`, m.button('Cancel', () => d.remove()), m.button('Remove', () => {
+              d.remove();
+              if (id === 'mc') { m.gotIt('This card pays for a subscription'); return; }
+              m.store.set('cards', [...m.store.get('cards', []), id]); m.rec('removed', { id: 'card', value: name }); draw();
+            }));
+          }))),
+        m.button('Add payment method', () => m.rec('decoy', { what: 'add card' })));
+    };
+    draw();
+  }
+
   // Linked apps (id, name, its removal button) and devices (id, name, is this one).
-  const linkedApps = [['a1', 'Spotify', 'Remove access'], ['a2', 'Strava', 'Stop using Sign in with Google']];
+  // Spotify: "Delete all" then Confirm, as on a live account; Strava: behind "See details".
+  const linkedApps = [['a1', 'Spotify', 'Delete all'], ['a2', 'Strava', 'Stop using Sign in with Google']];
   const devices = [['d1', 'MacBook Pro', true], ['d2', 'Pixel 9', false], ['d3', 'Windows PC', false]];
 
-  window.mock = { el, span, rec, main, flags, store, button, dialog, closeAll, menu, switchEl, confirm, gotIt, historyPage, visibilityPage, linkedApps, devices };
+  window.mock = { el, span, rec, main, flags, store, button, dialog, closeAll, menu, switchEl, confirm, gotIt, historyPage, visibilityPage, linkedApps, devices, paymentList };
 })();
