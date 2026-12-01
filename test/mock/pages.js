@@ -266,6 +266,15 @@ const pages = {
   // Search personalization: one switch, with a confirmation.
   'www /search-personalization': () => {
     const m = window.mock;
+    // Flag searchNew: the page as of late 2026 while it is off: no switch, an "Off" button.
+    if (m.flags.searchNew) {
+      m.main().append(m.el('h1', null, m.span('Search Services Personalization')),
+        m.el('button', { onclick: () => m.rec('decoy', { what: 'search personalization menu' }) }, 'Off'),
+        m.el('h2', null, m.span('Personalized Recommendations')),
+        m.el('p', null, m.span('In Search services, you get non-personalized recommendations for things like:')),
+        m.button('Start getting personalized recommendations', () => m.rec('decoy', { what: 'personalized results on' })));
+      return;
+    }
     m.main().append(m.el('h1', null, m.span('Search personalization')),
       m.el('p', null, m.span('Choose whether Search can show you personalized experiences based on data from your account.')),
       m.el('div', { style: 'display:flex;justify-content:space-between;padding:6px' }, m.el('div', { role: 'heading' }, 'Personalize Search'),
