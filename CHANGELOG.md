@@ -3,6 +3,12 @@
 Notable changes to this project. Versions follow [semantic versioning](https://semver.org/).
 Each release on GitHub carries the section for its version.
 
+## [Unreleased]
+
+### Added
+
+- **Release announcements**: an optional `announcements/<version>.md` is put at the top of that version's release notes, above its changelog section. CI now builds the release files on every push, so a missing changelog section or an empty announcement is caught before release.
+
 ## [0.3.1] - 2026-11-30
 
 Fixes from the first live run of 0.3.0, in which Secure Gmail's settings worked. **These fixes have not been tried on a live account yet: start with a dry run, and read the list of linked apps it would remove before a real run.**

@@ -5,7 +5,8 @@
 //   dist/google-ad-disable-<version>.zip   the Chrome extension: unzip, then "Load unpacked"; or upload it to the Chrome Web Store
 //   dist/google-ad-disable.user.js         the same script, named so a userscript manager offers to install it
 //   dist/SHA256SUMS.txt                checksums of the two files above
-//   dist/notes.md                      this version's section of CHANGELOG.md, for the release page
+//   dist/notes.md                      the release page: announcements/<version>.md if there is one,
+//                                      then this version's section of CHANGELOG.md
 //
 // No dependencies beyond Node and the `zip` command.
 const fs = require('node:fs');
@@ -36,10 +37,18 @@ if (!/^\d+\.\d+\.\d+$/.test(version)) fail(`"${version}" is not a version like 1
 const section = read('CHANGELOG.md').split(/^## /m).find((part) => part.startsWith(`[${version}]`));
 if (!section) fail(`CHANGELOG.md has no section for ${version}`);
 const repo = 'https://github.com/privaterra/google-ad-disable';
-const notes = section.split('\n').slice(1).join('\n').trim()
-  // A link to a file in this repository only works on the release page as a full address, at this version.
-  .replace(/\]\((?![a-z]+:|#|\/)([^)\s]+)\)/g, `](${repo}/blob/v${version}/$1)`);
-if (!notes) fail(`the CHANGELOG.md section for ${version} is empty`);
+// A link to a file in this repository only works on the release page as a full address, at this version.
+const fullLinks = (text) => text.replace(/\]\((?![a-z]+:|#|\/)([^)\s]+)\)/g, `](${repo}/blob/v${version}/$1)`);
+const changes = fullLinks(section.split('\n').slice(1).join('\n').trim());
+if (!changes) fail(`the CHANGELOG.md section for ${version} is empty`);
+
+// An announcement for this version, if one was written, goes first. Its own "# Title" line is
+// left out: the release page has the version as its title.
+const announcementFile = `announcements/${version}.md`;
+const announcement = fs.existsSync(path.join(root, announcementFile))
+  ? fullLinks(read(announcementFile).replace(/^# [^\n]*\n/, '').trim()) : '';
+if (fs.existsSync(path.join(root, announcementFile)) && !announcement) fail(`${announcementFile} is empty`);
+const notes = announcement ? `${announcement}\n\n---\n\n## Changelog for ${version}\n\n${changes}` : changes;
 
 const dist = path.join(root, 'dist');
 fs.rmSync(dist, { recursive: true, force: true });
@@ -59,5 +68,5 @@ fs.writeFileSync(path.join(dist, 'SHA256SUMS.txt'), sums.join('\n') + '\n');
 fs.writeFileSync(path.join(dist, 'notes.md'), notes + '\n');
 
 if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`);
-console.log(`release ${version}`);
+console.log(`release ${version}${announcement ? ` (with ${announcementFile})` : ''}`);
 for (const line of sums) console.log(`  ${line}`);
