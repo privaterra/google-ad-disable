@@ -33,6 +33,8 @@ jobs:
         run: node --check google-ad-disable.js && node --check background.js
       - name: Extension manifest
         run: node -e "const m = require('./manifest.json'); if (m.manifest_version !== 3 || m.version !== require('./package.json').version) process.exit(1)"
+      - name: Release build (versions, changelog section, announcement)
+        run: node scripts/release.js
       - name: Install the browser
         run: npx playwright install --with-deps chromium
       - name: Tests

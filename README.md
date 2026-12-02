@@ -192,8 +192,9 @@ sha256sum -c SHA256SUMS.txt
 
 1. On `dev`, set the new version in `package.json`, `package-lock.json`, `manifest.json` and the two places in `google-ad-disable.js`.
 2. In `CHANGELOG.md`, date the section for that version.
-3. Open a pull request from `dev` into `main` and merge it once CI passes.
-4. Run **Release** from the Actions tab, on `main`.
+3. Optional: write an announcement in `announcements/<version>.md`. Release puts it at the top of the release notes, above the changelog section. Its first line, a `# Title`, is left out, because the release page already has a title.
+4. Open a pull request from `dev` into `main` and merge it once CI passes.
+5. Run **Release** from the Actions tab, on `main`.
 
 ## Development
 
@@ -223,6 +224,7 @@ npm run store-assets
 | `test/mock/` | Mock Google settings pages. |
 | `test/run.test.js` | End-to-end tests (Playwright). |
 | `scripts/release.js`, `scripts/store-assets.js` | Release build; icons and store images. |
+| `announcements/` | Optional release announcements, one per version, put at the top of its release notes. |
 | `INSTALL.md`, `PRIVACY.md`, `STORE_LISTING.md` | Installing; privacy policy; Chrome Web Store submission. |
 | `CHANGELOG.md`, `SECURITY.md` | What changed; how the project is kept secure. |
 | `.github/` | CI (tests, `npm audit`), CodeQL, Dependabot, Release. |
